@@ -1354,9 +1354,9 @@ html body .favstrip .fav svg, html body .favstrip .fav img { width: 46px !import
       if (part === 0) ctx.rect(0, 0, px, h); else ctx.rect(px, 0, w - px, h);
       ctx.clip();
       for (let k = 2; k >= 0; k--) {
-        ctx.lineWidth = (k === 0 ? 3.6 : 2) * dpr;
+        ctx.lineWidth = (k === 0 ? 4.6 : 2.6) * dpr;
         ctx.globalAlpha = k === 0 ? 1 : (k === 1 ? 0.55 : 0.32);
-        ctx.strokeStyle = part === 0 ? 'hsl(' + skinH + ' 100% 66%)' : 'rgba(255,255,255,0.55)';
+        ctx.strokeStyle = part === 0 ? 'hsl(' + skinH + ' 100% 66%)' : 'rgba(255,255,255,0.36)';
         ctx.shadowColor = 'hsl(' + skinH + ' 100% 55%)'; ctx.shadowBlur = (part === 0 && k === 0 && !isLite()) ? 9 * dpr : 0;
         ctx.beginPath(); ctx.moveTo(pad, yAt(k, pad));
         for (let x = pad + 4 * dpr; x < w - pad; x += 2.5 * dpr) ctx.lineTo(x, yAt(k, x));
@@ -1364,9 +1364,6 @@ html body .favstrip .fav svg, html body .favstrip .fav img { width: 46px !import
       }
       ctx.restore();
     }
-    ctx.shadowColor = 'hsl(' + skinH + ' 100% 55%)'; ctx.shadowBlur = 12 * dpr; ctx.fillStyle = '#ffffff';
-    const hx = Math.max(10 * dpr, Math.min(w - 10 * dpr, px));
-    ctx.beginPath(); ctx.arc(hx, yAt(0, hx), (dragging ? 12 : 9) * dpr, 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0;
     if (NATIVE && playing && !(ext && (t - extAt) < 1500) && !micOk) {
       ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = (12 * dpr) + 'px sans-serif'; ctx.textAlign = 'right';
