@@ -114,6 +114,25 @@ class MixService : AccessibilityService() {
         } catch (e: Exception) { false }
     }
 
+    // a plain dark cover while the assistant is being closed, so the windows rearranging underneath aren't seen
+    private var curtain: android.view.View? = null
+    fun showCurtain() {
+        if (curtain != null) return
+        val v = android.view.View(this).apply { setBackgroundColor(android.graphics.Color.rgb(8, 6, 8)) }
+        val lp = android.view.WindowManager.LayoutParams(-1, -1, android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            android.graphics.PixelFormat.OPAQUE)
+        if (android.os.Build.VERSION.SDK_INT >= 30) lp.fitInsetsTypes = 0
+        try { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).addView(v, lp); curtain = v } catch (e: Exception) { }
+        android.os.Handler(mainLooper).postDelayed({ hideCurtain() }, 8000)   // never left up
+    }
+    fun hideCurtain() {
+        val v = curtain ?: return
+        curtain = null
+        try { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).removeView(v) } catch (e: Exception) { }
+    }
+
     // v0.95: a dark frame drawn over Samsung's white window edge around Maps; touches pass straight through
     private var frameView: android.view.View? = null
     private var frameAt: android.graphics.Rect? = null
