@@ -11,8 +11,8 @@ android {
         applicationId 'com.arian.mazdahub'
         minSdk 26
         targetSdk 34
-        versionCode 106
-        versionName '1.06'
+        versionCode 107
+        versionName '1.07'
     }
 
     // A fixed key so a newer build installs over the older one without uninstalling first.
