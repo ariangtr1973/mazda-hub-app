@@ -1507,7 +1507,12 @@ class MainActivity : Activity() {
         /** Opens the tablet's Google assistant (Gemini) so a question can be asked aloud. */
         @JavascriptInterface fun askGoogle(): Boolean {
             // same as the system assistant gesture: the Gemini pop-up over the hub, not the whole Google app
-            runOnUiThread { val ok = try { showAssist(null) } catch (e: Exception) { false }; if (!ok) js("window.hub&&hub.voiceErr&&hub.voiceErr('e5')") }
+            runOnUiThread {
+                val ok = try { showAssist(null) } catch (e: Exception) { false }
+                if (!ok) { js("window.hub&&hub.voiceErr&&hub.voiceErr('e5')"); return@runOnUiThread }
+                var done = false
+                for (d in longArrayOf(1500L, 2600L, 4000L)) main.postDelayed({ if (!done) done = MixService.inst?.tapAssistMic() == true; if (d == 4000L) ev(if (done) "assistant listening" else "assistant mic button not found") }, d)
+            }
             return true
         }
         /** "Stop navigation" by voice: reopening the driving view ends the Maps route. */

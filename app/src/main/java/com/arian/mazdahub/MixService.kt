@@ -96,6 +96,21 @@ class MixService : AccessibilityService() {
     fun goBack() { performGlobalAction(GLOBAL_ACTION_BACK) }
     fun goHome() { performGlobalAction(GLOBAL_ACTION_HOME) }
 
+    /** Presses the microphone in the assistant pop-up so it starts listening without a second tap. */
+    fun tapAssistMic(): Boolean {
+        fun find(n: android.view.accessibility.AccessibilityNodeInfo?, depth: Int): android.view.accessibility.AccessibilityNodeInfo? {
+            if (n == null || depth > 30) return null
+            val d = (n.contentDescription ?: "").toString().lowercase()
+            if (n.isClickable && (d.contains("mic") || d.contains("voice input") || d.contains("speak")) && !d.contains("live")) return n
+            for (k in 0 until n.childCount) find(n.getChild(k), depth + 1)?.let { return it }
+            return null
+        }
+        return try {
+            windows.asSequence().mapNotNull { it.root }.filter { it.packageName == "com.google.android.googlequicksearchbox" }
+                .mapNotNull { find(it, 0) }.firstOrNull()?.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) == true
+        } catch (e: Exception) { false }
+    }
+
     // v0.95: a dark frame drawn over Samsung's white window edge around Maps; touches pass straight through
     private var frameView: android.view.View? = null
     private var frameAt: android.graphics.Rect? = null
