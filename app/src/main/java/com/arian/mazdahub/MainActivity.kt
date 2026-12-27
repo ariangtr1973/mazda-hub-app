@@ -1492,6 +1492,15 @@ class MainActivity : Activity() {
         @JavascriptInterface fun freeMaps(): Boolean = freeOk()
         /** The page asks for Maps on the pane (only when navigation is set to the Maps app). */
         @JavascriptInterface fun showMaps() { runOnUiThread { if (freeOk() && hubStarted && !sheetOpen && SystemClock.elapsedRealtime() - lastFree > 4000) showFreeMaps() } }
+        /** Keeps Maps on the pane: only acts when the helper can see that the window is gone (closed or shrunk to its bubble). */
+        @JavascriptInterface fun keepMaps() {
+            runOnUiThread {
+                val helper = MixService.inst ?: return@runOnUiThread
+                if (!freeOk() || !hubStarted || sheetOpen || Ops.sleeping() || SystemClock.elapsedRealtime() - lastFree < 8000) return@runOnUiThread
+                val b = helper.floatBounds("com.google.android.apps.maps")
+                if (b == null || b.width() < 300) showFreeMaps()
+            }
+        }
 
         @JavascriptInterface fun navigateQuery(pkg: String, query: String, l: Int, t: Int, r: Int, b: Int): Boolean {
             return try {
