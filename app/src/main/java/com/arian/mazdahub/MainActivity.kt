@@ -159,6 +159,7 @@ class MainActivity : Activity() {
         // Home button = same as the X: close any hub screen that is open and put Maps back on its pane
         else if (intent?.hasCategory(Intent.CATEGORY_HOME) == true && SystemClock.elapsedRealtime() > ignoreHomeUntil) {
             ev("Home pressed")
+            if (freeOk()) askPageForMaps(900L)
             pushJs("document.querySelectorAll('.picker.open').forEach(function(p){p.classList.remove('open')})")
             if (sheetOpen) { sheetOpen = false; if (tuckedPkg.isEmpty() && floatPkg.isNotEmpty()) tuckedPkg = floatPkg; restoreMaps() }
             else main.postDelayed({ try { recoverMaps() } catch (e: Exception) { } }, 900)
@@ -568,6 +569,22 @@ class MainActivity : Activity() {
         try { startActivity(i, o.toBundle()) } catch (e: Exception) { }
     }
     private var tuckedPkg = ""
+
+    // v0.92: real Android freeform window for Maps on the navigation pane (needs enable_freeform_support=1 on the tablet)
+    private var freeShown = false
+    private var lastFree = 0L
+    private fun freeOk(): Boolean = try { android.provider.Settings.Global.getInt(contentResolver, "enable_freeform_support", 0) == 1 } catch (e: Exception) { false }
+    private fun showFreeMaps(intent: Intent? = null): Boolean {
+        val r = paneRect ?: return false
+        val i = intent ?: packageManager.getLaunchIntentForPackage("com.google.android.apps.maps") ?: return false
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            val o = android.app.ActivityOptions.makeBasic(); o.setLaunchBounds(r)
+            try { android.app.ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, 5) } catch (e: Exception) { }
+            startActivity(i, o.toBundle()); freeShown = true; lastFree = SystemClock.elapsedRealtime(); ev("Maps window on the pane"); true
+        } catch (e: Exception) { ev("Maps window failed: " + e.javaClass.simpleName); false }
+    }
+    private fun askPageForMaps(delay: Long) { main.postDelayed({ try { if (hubStarted && !sheetOpen) pushJs("window.hubShowMaps && window.hubShowMaps()") } catch (e: Exception) { } }, delay) }
     private var restoreWaits = 0
     /** Leaving the hub: the floating Maps window steps back with it. */
     @Volatile var lastOutLaunch = 0L
@@ -645,6 +662,7 @@ class MainActivity : Activity() {
         if (MixService.inst == null) ev(if (helperSwitchedOn()) "helper is switched on in Accessibility but Android has not connected it" else "helper is switched OFF in Accessibility")
         val pk = tuckedPkg
         val justLaunched = SystemClock.elapsedRealtime() - lastOutLaunch < 5000
+        if (freeOk()) askPageForMaps(1200L)
         ev("hub back in view" + (if (pk.isNotEmpty()) (if (justLaunched) ", skipped Maps (app just opened)" else ", bringing Maps back") else ""))
         if (pk.isNotEmpty() && !justLaunched && !sheetOpen) restoreMaps()
     }
@@ -1396,6 +1414,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun launchApp(pkg: String): Boolean { lastOutLaunch = SystemClock.elapsedRealtime(); return Ops.launchApp(this@MainActivity, pkg) }
         /** Opens an app asking Android to size its window to this box (screen pixels). Honoured only when freeform windows are enabled. */
         @JavascriptInterface fun launchAppIn(pkg: String, l: Int, t: Int, r: Int, b: Int): Boolean {
+            if (freeOk() && pkg == "com.google.android.apps.maps" && showFreeMaps()) return true
             if (!MAPS_WINDOW) { lastOutLaunch = SystemClock.elapsedRealtime(); return Ops.launchApp(this@MainActivity, pkg) }   // v0.90: full screen, never a window on the pane
             val i = packageManager.getLaunchIntentForPackage(pkg) ?: return false
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -1451,6 +1470,12 @@ class MainActivity : Activity() {
         @JavascriptInterface fun foldMaps() {
             runOnUiThread {
                 sheetOpen = true
+                if (freeShown && freeOk()) {
+                    // Home is this hub: going Home shrinks the Maps window to its bubble so it cannot cover the menu
+                    freeShown = false; ignoreHomeUntil = SystemClock.elapsedRealtime() + 3000
+                    MixService.inst?.goHome() ?: try { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+                    return@runOnUiThread
+                }
                 val np = floatingNavPkg()
                 if (np.isNotEmpty()) {
                     floatPkg = np; tuckedPkg = np
@@ -1463,13 +1488,17 @@ class MainActivity : Activity() {
         }
 
         /** The hub screen closed: put Maps back on the pane. */
-        @JavascriptInterface fun unfoldMaps() { runOnUiThread { sheetOpen = false; restoreMaps() } }
+        @JavascriptInterface fun unfoldMaps() { runOnUiThread { sheetOpen = false; if (freeOk()) askPageForMaps(500L) else restoreMaps() } }
+        @JavascriptInterface fun freeMaps(): Boolean = freeOk()
+        /** The page asks for Maps on the pane (only when navigation is set to the Maps app). */
+        @JavascriptInterface fun showMaps() { runOnUiThread { if (freeOk() && hubStarted && !sheetOpen && SystemClock.elapsedRealtime() - lastFree > 4000) showFreeMaps() } }
 
         @JavascriptInterface fun navigateQuery(pkg: String, query: String, l: Int, t: Int, r: Int, b: Int): Boolean {
             return try {
                 val q = Uri.encode(query)
                 val uri = if (pkg == "com.waze") Uri.parse("waze://?q=$q&navigate=yes") else Uri.parse("google.navigation:q=$q&mode=d")
                 val i = Intent(Intent.ACTION_VIEW, uri).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (freeOk() && pkg == "com.google.android.apps.maps" && showFreeMaps(i)) return true
                 if (!MAPS_WINDOW) { lastOutLaunch = SystemClock.elapsedRealtime(); startActivity(i); return true }   // v0.90: full screen
                 val o = android.app.ActivityOptions.makeBasic(); val want = paneRect ?: android.graphics.Rect(l, t, r, b); if (floatRect != want) { calib = 0 }; o.setLaunchBounds(adjusted(want))
                 startActivity(i, o.toBundle()); floatPkg = pkg; floatRect = want; saveFloat(); true
@@ -1480,6 +1509,7 @@ class MainActivity : Activity() {
             return try {
                 val uri = if (pkg == "com.waze") Uri.parse("waze://?ll=$lat,$lon&navigate=yes") else Uri.parse("google.navigation:q=$lat,$lon&mode=d")
                 val i = Intent(Intent.ACTION_VIEW, uri).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (freeOk() && pkg == "com.google.android.apps.maps" && showFreeMaps(i)) return true
                 if (!MAPS_WINDOW) { lastOutLaunch = SystemClock.elapsedRealtime(); startActivity(i); return true }   // v0.90: full screen
                 val o = android.app.ActivityOptions.makeBasic(); val want = paneRect ?: android.graphics.Rect(l, t, r, b); if (floatRect != want) { calib = 0 }; o.setLaunchBounds(adjusted(want))
                 startActivity(i, o.toBundle()); floatPkg = pkg; floatRect = want; saveFloat(); true

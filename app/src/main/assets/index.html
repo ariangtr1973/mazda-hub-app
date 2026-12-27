@@ -2271,7 +2271,11 @@
       const r0 = trk.update(TM.pos()[0], TM.pos()[1], 0, 0); r0.say = null; ui(); banner(r0);
       say('Starting route to ' + (d.name || 'your destination') + '. ' + Nav.fmtDur(rt.dur) + ', ' + Nav.sayDist(rt.total) + '.');
     }
-    function handoffOn() { try { return localStorage.getItem('hub-nav-mode') === 'maps'; } catch (e) { return false; } }   // v0.90: maps run on the car screen; the tablet uses its own map unless set to hand off
+    function handoffOn() { try { return localStorage.getItem('hub-nav-mode') === 'maps'; } catch (e) { return false; } }
+    // v0.92: with window mode on, Google Maps lives in the pane and is the default navigation
+    try { if (NATIVE && H().freeMaps() && !localStorage.getItem('nav-free-v1')) { localStorage.setItem('hub-nav-mode', 'maps'); localStorage.setItem('nav-free-v1', '1'); } } catch (e) { }
+    window.hubShowMaps = () => { if (NATIVE && handoffOn() && !document.querySelector('.picker.open')) { try { window.hubReportPane(); H().showMaps(); } catch (e) { } } };
+    setTimeout(window.hubShowMaps, 3500);   // v0.90: maps run on the car screen; the tablet uses its own map unless set to hand off
     function handoff(d) {
       let apps = []; try { apps = JSON.parse(H().getNavApps()); } catch (e) { }
       const a = apps[0]; if (!a) return false;
