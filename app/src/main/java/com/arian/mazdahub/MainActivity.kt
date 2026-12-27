@@ -1505,11 +1505,56 @@ class MainActivity : Activity() {
         @JavascriptInterface fun unfoldMaps() { runOnUiThread { sheetOpen = false; if (freeOk()) askPageForMaps(500L) else restoreMaps() } }
         @JavascriptInterface fun freeMaps(): Boolean = freeOk()
         /** Opens the tablet's Google assistant (Gemini) so a question can be asked aloud. */
+        /** Waits for the spoken answer to end, then closes the assistant so the hub is left clean. */
+        private fun watchAnswer() {
+            val turn = ++askTurn
+            val resume = audio().isMusicActive
+            if (resume) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
+            val start = android.os.SystemClock.elapsedRealtime()
+            var spoke = false
+            var quiet = 0L
+            fun talking(): Boolean = try {
+                audio().activePlaybackConfigurations.any {
+                    val u = it.audioAttributes.usage
+                    u == android.media.AudioAttributes.USAGE_MEDIA || u == android.media.AudioAttributes.USAGE_ASSISTANT
+                }
+            } catch (e: Exception) { false }
+            fun close(tries: Int) {
+                val s = MixService.inst ?: return
+                if (turn != askTurn) return
+                if (s.assistantUp() && tries < 3) { s.goBack(); main.postDelayed({ close(tries + 1) }, 700); return }
+                if (s.assistantUp()) s.goHome()
+                main.postDelayed({
+                    try { startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } catch (e: Exception) { }
+                    if (resume) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+                }, 500)
+            }
+            fun tick() {
+                if (turn != askTurn) return
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - start > 4000 && talking()) { spoke = true; quiet = 0L } else if (spoke && quiet == 0L) quiet = now
+                val finished = spoke && quiet != 0L && now - quiet > 6000
+                if (finished || (!spoke && now - start > 35000) || now - start > 90000) {
+                    ev("assistant closing, answer heard=" + spoke)
+                    close(0)
+                } else main.postDelayed({ tick() }, 500)
+            }
+            main.postDelayed({ tick() }, 500)
+        }
+
+        private fun mediaKey(code: Int) {
+            audio().dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+            audio().dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
+        }
+
+        private var askTurn = 0
+
         @JavascriptInterface fun askGoogle(): Boolean {
             // same as the system assistant gesture: the Gemini pop-up over the hub, not the whole Google app
             runOnUiThread {
                 val ok = try { showAssist(null) } catch (e: Exception) { false }
                 if (!ok) { js("window.hub&&hub.voiceErr&&hub.voiceErr('e5')"); return@runOnUiThread }
+                watchAnswer()
                 var done = false
                 for (d in longArrayOf(1500L, 2600L, 4000L)) main.postDelayed({ if (!done) done = MixService.inst?.tapAssistMic() == true; if (d == 4000L) ev(if (done) "assistant listening" else "assistant mic button not found") }, d)
             }
