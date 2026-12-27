@@ -669,6 +669,60 @@
   #nightdim { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 9000; transition: opacity 1.5s ease; }
   #nightdim.on { opacity: 0.42; }
   .toast { z-index: 9500; }
+
+  /* v1.05: larger touch targets and text for driving */
+.media { height: 262px !important; min-height: 262px !important; }
+.media .controls { width: 318px !important; left: 12px !important; top: 10px !important; bottom: 10px !important; gap: 8px !important; }
+.media .controls .cbtn svg, .media .controls .mix svg { width: 42px !important; height: 42px !important; }
+.media .controls .cbtn .cap, .media .controls .mix span { font-size: 0.86rem !important; letter-spacing: 0.06em !important; }
+.media .wavewrap { left: 346px !important; }
+.media .mrow { left: 346px !important; right: 12px !important; gap: 12px !important; }
+.media .art { width: 92px !important; height: 92px !important; align-self: flex-start; margin-top: 62px; }
+.media .np-meta { flex: 0 0 170px !important; }
+.np-title { font-size: 1.35rem !important; white-space: normal !important; line-height: 1.15 !important; }
+.np-artist { font-size: 1.05rem !important; }
+.np-src { min-height: 44px !important; font-size: 0.85rem !important; }
+.times { font-size: 0.95rem !important; }
+.favhead { font-size: 0.82rem !important; }
+.fav { width: 96px !important; height: 134px !important; }
+.fav svg, .fav img { width: 58px !important; height: 58px !important; }
+.fav .fn { font-size: 1rem !important; }
+.favstrip { gap: 8px !important; padding-left: 4px !important; padding-right: 4px !important; }
+.sb { font-size: 1.3rem !important; min-height: 52px !important; }
+.sb svg { height: 32px !important; } .sb.net svg { width: 34px !important; } .sb.bat svg:first-child { width: 48px !important; height: 28px !important; }
+.sb.mapb img { width: 40px !important; height: 40px !important; } .sb.ags svg { width: 42px !important; height: 42px !important; }
+.volrow .kc, .volrow .vbar { height: 66px !important; min-height: 66px !important; }
+.volrow .kc { font-size: 2.2rem !important; }
+.foot .chip { min-height: 58px !important; font-size: 0.95rem !important; }
+.time-big { font-size: 4.2rem !important; line-height: 1 !important; }
+.time-date { font-size: 1.15rem !important; }
+.wxc { min-height: 0 !important; padding-top: 4px !important; padding-bottom: 4px !important; }
+.foot { flex-wrap: nowrap !important; gap: 6px !important; }
+.foot .chip { flex: 1 1 0; min-width: 0; min-height: 56px !important; font-size: 0.82rem !important; letter-spacing: 0.04em !important; padding: 0 6px !important; justify-content: center; white-space: nowrap; }
+.time-big { font-size: 3.5rem !important; }
+.time-date { font-size: 1.05rem !important; margin: 0 !important; }
+.time-wrap { margin: 0 !important; padding: 0 !important; }
+.timep { gap: 4px !important; padding-top: 6px !important; padding-bottom: 8px !important; }
+.sb { min-height: 46px !important; } .statbar { min-height: 46px !important; }
+.volrow .kc, .volrow .vbar { height: 62px !important; min-height: 62px !important; }
+.wxc { height: 46px !important; }
+.wxc-t b { font-size: 1.7rem !important; }
+.media .np-meta { flex: 0 0 204px !important; }
+.media .art { width: 84px !important; height: 84px !important; }
+.fav { width: 88px !important; }
+.favstrip { gap: 6px !important; }
+.times { font-size: 0.82rem !important; white-space: nowrap; }
+.np-src { font-size: 0.78rem !important; letter-spacing: 0.08em !important; padding: 0 12px !important; }
+.time-big { font-size: 3.2rem !important; }
+.wxc { height: 56px !important; min-height: 56px !important; flex: none !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+.wxc-t b { font-size: 1.5rem !important; line-height: 1.05 !important; }
+.wxc-t span { font-size: 0.72rem !important; line-height: 1.1 !important; }
+.sb { font-size: 1.15rem !important; gap: 6px !important; min-height: 42px !important; } .statbar { min-height: 42px !important; gap: 4px !important; padding: 0 !important; }
+.sb svg { height: 30px !important; } .sb.bat svg:first-child { width: 40px !important; height: 24px !important; }
+.time-big { font-size: 3rem !important; }
+.volrow { flex: none !important; height: 60px !important; min-height: 60px !important; gap: 6px !important; align-items: stretch !important; }
+html body .volrow #v-up, html body .volrow #v-down { height: 60px !important; min-height: 60px !important; width: 58px !important; min-width: 58px !important; flex: 0 0 58px !important; }
+html body .volrow #drawer-btn, html body .volrow #v-bar { height: 60px !important; min-height: 60px !important; }
 </style>
 
 <div class="bg" aria-hidden="true">
