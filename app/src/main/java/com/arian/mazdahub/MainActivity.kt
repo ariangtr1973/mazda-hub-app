@@ -1508,6 +1508,8 @@ class MainActivity : Activity() {
         /** Waits for the spoken answer to end, then closes the assistant so the hub is left clean. */
         private fun watchAnswer() {
             val turn = ++askTurn
+            // Gemini speaks on its own "assistant" volume (stream 11), which the hub's volume buttons don't touch
+            try { audio().setStreamVolume(11, audio().getStreamMaxVolume(11), 0) } catch (e: Exception) { ev("could not raise assistant volume: " + e.message) }
             val resume = audio().isMusicActive
             if (resume) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE)
             val start = android.os.SystemClock.elapsedRealtime()

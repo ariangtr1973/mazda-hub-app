@@ -98,7 +98,6 @@ class MixService : AccessibilityService() {
 
     private val assistPkgs = setOf("com.google.android.googlequicksearchbox", "com.google.android.apps.bard")
     fun assistantUp(): Boolean = try { windows.any { it.root?.packageName?.toString() in assistPkgs } } catch (e: Exception) { false }
-    fun goBack() { performGlobalAction(GLOBAL_ACTION_BACK) }
 
     /** Presses the microphone in the assistant pop-up so it starts listening without a second tap. */
     fun tapAssistMic(): Boolean {
