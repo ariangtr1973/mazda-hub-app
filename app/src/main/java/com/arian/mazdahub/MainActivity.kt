@@ -1505,9 +1505,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun unfoldMaps() { runOnUiThread { sheetOpen = false; if (freeOk()) askPageForMaps(500L) else restoreMaps() } }
         @JavascriptInterface fun freeMaps(): Boolean = freeOk()
         /** Opens the tablet's Google assistant (Gemini) so a question can be asked aloud. */
-        @JavascriptInterface fun askGoogle(): Boolean = try {
-            startActivity(Intent(Intent.ACTION_ASSIST).setPackage("com.google.android.googlequicksearchbox").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
-        } catch (e: Exception) { false }
+        @JavascriptInterface fun askGoogle(): Boolean {
+            // same as the system assistant gesture: the Gemini pop-up over the hub, not the whole Google app
+            runOnUiThread { val ok = try { showAssist(null) } catch (e: Exception) { false }; if (!ok) js("window.hub&&hub.voiceErr&&hub.voiceErr('e5')") }
+            return true
+        }
         /** "Stop navigation" by voice: reopening the driving view ends the Maps route. */
         @JavascriptInterface fun driveView() { runOnUiThread { if (freeOk() && !sheetOpen) showFreeMaps(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:/?free=1&mode=d&entry=fnls")).setPackage("com.google.android.apps.maps")) } }
         /** Darker (+) or lighter (-) tint over the Maps window; returns the new strength in percent. */
