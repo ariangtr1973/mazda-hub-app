@@ -325,6 +325,18 @@ class MainActivity : Activity() {
         }
     }
 
+    /** A manual Play with nothing loaded: resume the last queue, then Liked music, then open the app. */
+    private fun playNow() {
+        val id = ++runId
+        val want = (Ops.prefs(this).getString("music_pkg", "") ?: "").let { if (Ops.ignorable(it)) "" else it }
+        val svc = NowPlayingService.inst
+        say("Starting music\u2026")
+        if (want != Ops.METRO || svc == null) { openAndPlay(id); return }
+        svc.metro("play") { it.transportControls.play() }
+        main.postDelayed({ if (id == runId && !Ops.musicActive(this) && !svc.busy(want)) svc.metro("shuffle Liked music") { it.transportControls.playFromMediaId(Ops.METRO_SHUFFLE_LIKED, null) } }, 6000)
+        main.postDelayed({ if (id == runId) { if (Ops.musicActive(this)) say("Playing") else if (!svc.busy(want)) openAndPlay(id) } }, 18000)
+    }
+
     /** Fallback: open the music app on screen and press play there (what every version before v0.84 always did). */
     private fun openAndPlay(id: Int) {
         run {
@@ -1636,6 +1648,11 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun mediaKey(name: String) {
             val c = NowPlayingService.controller
+            // one press on Play must start music even when the music app has been closed (nothing loaded to "toggle")
+            if ((name == "toggle" || name == "play") && !Ops.musicActive(this@MainActivity) &&
+                (c == null || (c.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: "").isBlank())) {
+                runOnUiThread { playNow() }; return
+            }
             if (c != null) {
                 val t = c.transportControls
                 val playing = c.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
