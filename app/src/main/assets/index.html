@@ -1947,6 +1947,26 @@
       if (!ok) toast('Voice is not available on this tablet');
     });
   })();
+  // v0.94: the Speak button takes a bare address or place name; "home", "work" and "stop navigation" still work
+  (function () {
+    let destUntil = 0;
+    const cmd = window.hub.voiceCmd;
+    window.hub.voiceCmd = raw => {
+      const dest = Date.now() < destUntil; destUntil = 0;
+      const t = String(raw || '').trim(), s = t.toLowerCase();
+      if (!dest || !t) return cmd(raw);
+      if (/^(home|work)$/.test(s)) return cmd('navigate to ' + s);
+      if (/^(cancel|never ?mind|stop)$/.test(s)) { toast('Cancelled'); return; }
+      if (/^(navigate|take me|drive|directions?|go|head)\b/.test(s)) return cmd(raw);
+      window.hub.navVoice(t);
+    };
+    window.hubSpeakDest = () => {
+      if (!NATIVE) { toast('Voice works in the Mazda Hub app'); return; }
+      destUntil = Date.now() + 30000; toast('Say the address or place');
+      let ok = false; try { ok = H().listenCmd(); } catch (e) { }
+      if (!ok) toast('Voice is not available on this tablet');
+    };
+  })();
   window.hub.setAwake = on => { wantAwake = !!on; lockScreen(); };
   if (NATIVE) {
     try { micOk = !!JSON.parse(H().getSetup()).mic; } catch (e) {}
@@ -2526,6 +2546,12 @@
     }
     function render() {
       strip.innerHTML = '';
+      // v0.94: one-tap spoken destination, safe to use while driving
+      const mic = document.createElement('div'); mic.className = 'fav'; mic.id = 'fav-speak'; mic.setAttribute('role', 'button'); mic.setAttribute('aria-label', 'Speak a destination');
+      mic.style.borderColor = 'var(--accent)';
+      mic.innerHTML = '<svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><div class="fn">Speak</div>';
+      mic.addEventListener('click', () => window.hubSpeakDest());
+      strip.append(mic);
       list.forEach(id => { const t = tile(id); if (t) strip.append(t); });
       const add = document.createElement('div'); add.className = 'fav add'; add.setAttribute('role', 'button'); add.setAttribute('aria-label', 'Add favorite app'); add.textContent = '+';
       add.addEventListener('click', () => { if (!NATIVE) { toast('Favorites work in the Mazda Hub app'); return; } pick = true; replaceId = ''; openDrawer(); });
