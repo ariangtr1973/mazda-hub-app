@@ -1320,19 +1320,19 @@ html body .favstrip .fav svg, html body .favstrip .fav img { width: 46px !import
     const w = cv.width, h = cv.height;
     ctx.clearRect(0, 0, w, h);
     const p = dur ? Math.min(1, pos / dur) : 0, px = p * w;
-    // v1.08: flowing waves. Each line follows its own band (bass, mids, highs); paused = nearly flat.
+    // v1.09: flowing waves, taller. Each line follows its own band (bass, mids, highs); paused = nearly flat.
     const dt = Math.min(0.05, Math.max(0, (t - waveT) / 1000)); waveT = t;
     const bands = [[0, 6], [6, 20], [20, NB]];
     for (let k = 0; k < 3; k++) {
       let sum = 0; for (let i = bands[k][0]; i < bands[k][1]; i++) sum += bins[i];
-      const v = Math.min(1, sum / (bands[k][1] - bands[k][0]) * (1 + k * 0.45));
+      const v = Math.min(1, Math.pow(sum / (bands[k][1] - bands[k][0]), 0.55) * (1.35 + k * 0.3));
       lvl[k] += (v - lvl[k]) * (v > lvl[k] ? 0.18 : 0.05);
       ph[k] += dt * (0.7 + k * 0.35 + lvl[k] * 2.2);
     }
     const mid = h / 2, pad = 6 * dpr, span = Math.max(1, w - 2 * pad), room = mid - 9 * dpr;
     const yAt = (k, x) => {
       const u = Math.max(0, Math.min(1, (x - pad) / span)), env = Math.pow(Math.sin(Math.PI * u), 0.6) || 0;
-      const amp = room * (0.08 + 0.92 * lvl[k]);
+      const amp = room * (0.14 + 0.86 * lvl[k]);
       return mid + amp * env * Math.sin(u * [17, 24, 33][k] + ph[k] * (k === 1 ? -1 : 1)) * (0.65 + 0.35 * Math.sin(u * 7 + ph[k] * 0.6 + k));
     };
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
