@@ -53,6 +53,11 @@ object Ops {
         } catch (e: Exception) { "failed: " + e.javaClass.simpleName }
     }
 
+    /** v0.91: Metrolist takes orders through its player service, so no menu tapping and no start-up broadcasts. */
+    const val METRO = "com.metrolist.music"
+    const val METRO_SHUFFLE_LIKED = "auto:liked/__shuffle__"
+    const val METRO_START_MIX = "TOGGLE_START_RADIO"
+
     fun mediaKeyByName(c: Context, name: String) {
         val code = when (name) {
             "play" -> KeyEvent.KEYCODE_MEDIA_PLAY

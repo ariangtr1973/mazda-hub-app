@@ -164,6 +164,35 @@ class NowPlayingService : NotificationListenerService() {
     }
 
     private var browser: android.media.browse.MediaBrowser? = null
+
+    /** v0.91: connect to Metrolist's player service (this starts it safely if it is not running) and hand it one order. */
+    private var metroBrowser: android.media.browse.MediaBrowser? = null
+    private val metroHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val metroClose = Runnable { try { metroBrowser?.disconnect() } catch (e: Exception) { }; metroBrowser = null }
+    fun metro(what: String, order: (MediaController) -> Unit) {
+        metroHandler.post {
+            try {
+                metroHandler.removeCallbacks(metroClose)
+                fun run(b: android.media.browse.MediaBrowser) {
+                    try { order(MediaController(this, b.sessionToken)); Ops.log(this, "Metrolist: " + what) }
+                    catch (e: Exception) { Ops.log(this, "Metrolist: " + what + " failed (" + e.javaClass.simpleName + ")") }
+                    metroHandler.postDelayed(metroClose, 30_000)
+                }
+                val old = metroBrowser
+                if (old != null && old.isConnected) { run(old); return@post }
+                try { old?.disconnect() } catch (e: Exception) { }
+                val si = packageManager.queryIntentServices(android.content.Intent("android.media.browse.MediaBrowserService").setPackage(Ops.METRO), 0).firstOrNull()?.serviceInfo
+                if (si == null) { Ops.log(this, "Metrolist is not installed"); return@post }
+                lateinit var mb: android.media.browse.MediaBrowser
+                mb = android.media.browse.MediaBrowser(this, ComponentName(Ops.METRO, si.name), object : android.media.browse.MediaBrowser.ConnectionCallback() {
+                    override fun onConnected() { run(mb) }
+                    override fun onConnectionFailed() { Ops.log(this@NowPlayingService, "Metrolist refused the connection (" + what + ")") }
+                }, null)
+                metroBrowser = mb
+                mb.connect()
+            } catch (e: Exception) { Ops.log(this, "Metrolist: " + e.javaClass.simpleName) }
+        }
+    }
     /** Connect to the music app's player service (as Android Auto does) so it creates its player, then ask it to play. */
     fun wake(pkg: String): String {
         try {

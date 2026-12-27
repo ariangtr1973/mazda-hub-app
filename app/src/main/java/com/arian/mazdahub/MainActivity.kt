@@ -59,6 +59,14 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadFloat()
+        // v0.91: once, make Metrolist the music app (it can still be changed in the music picker).
+        try {
+            val p = Ops.prefs(this)
+            if (!p.getBoolean("metro_default", false)) {
+                packageManager.getPackageInfo(Ops.METRO, 0)
+                p.edit().putString("music_pkg", Ops.METRO).putBoolean("metro_default", true).apply()
+            }
+        } catch (e: Exception) { }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val loader = WebViewAssetLoader.Builder()
@@ -298,8 +306,13 @@ class MainActivity : Activity() {
                 val busy = svc?.busy(want0) == true
                 if (busy) { if (busySince == 0L) busySince = now } else busySince = 0L
                 if (busy && now - busySince < 12_000) { main.postDelayed({ bg(n + 1) }, 1000); return }
-                if (secs >= 16) { Ops.log(this, "Background start stayed silent for " + secs + " s (player: " + (svc?.stateInfo(want0) ?: "no listener") + "), opening the app"); openAndPlay(id); return }
-                val how = when (n) {
+                val metro = want0 == Ops.METRO && svc != null
+                if (secs >= (if (metro) 30 else 16)) { Ops.log(this, "Background start stayed silent for " + secs + " s (player: " + (svc?.stateInfo(want0) ?: "no listener") + "), opening the app"); openAndPlay(id); return }
+                val how = if (metro) when (n) {
+                    0 -> { svc!!.metro("play") { it.transportControls.play() }; "asked Metrolist to play" }
+                    10 -> { svc!!.metro("shuffle Liked music") { it.transportControls.playFromMediaId(Ops.METRO_SHUFFLE_LIKED, null) }; "nothing yet, shuffling Liked music" }
+                    else -> ""
+                } else when (n) {
                     0, 6 -> if (svc != null && svc.resume(want0)) "resume where it left off" else { Ops.mediaKeyTo(this, want0, android.view.KeyEvent.KEYCODE_MEDIA_PLAY); "sent Play to the app" }
                     11 -> if (svc != null && svc.playSaved(want0)) "play last track by name" else { Ops.mediaKeyTo(this, want0, android.view.KeyEvent.KEYCODE_MEDIA_PLAY); "sent Play again" }
                     else -> ""
@@ -1527,6 +1540,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun startMix(artist: String, title: String): String {
             val c = NowPlayingService.controller ?: return "none"
             val pkg = c.packageName
+            if (pkg == Ops.METRO) {
+                c.transportControls.sendCustomAction(Ops.METRO_START_MIX, null)
+                Ops.log(this@MainActivity, "Start mix: asked Metrolist")
+                return "started"
+            }
             val svc = MixService.inst
             if (svc == null) {
                 // v0.82: only open Accessibility when the helper is really switched off. When it is switched on but Android
@@ -1544,6 +1562,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun shuffleLiked(): String {
             val now = NowPlayingService.controller?.packageName ?: ""
             val pref = Ops.prefs(this@MainActivity).getString("music_pkg", "") ?: ""
+            if (now == Ops.METRO || (now.isEmpty() && pref == Ops.METRO)) {
+                val svc = NowPlayingService.inst ?: return "no-link"
+                svc.metro("shuffle Liked music") { it.transportControls.playFromMediaId(Ops.METRO_SHUFFLE_LIKED, null) }
+                return "started"
+            }
             val pkg = listOf(now, pref).firstOrNull { it.contains("youtube") && it.contains("music") }
                 ?: listOf("app.morphe.android.apps.youtube.music", "com.google.android.apps.youtube.music").firstOrNull { p -> try { packageManager.getPackageInfo(p, 0); true } catch (e: Exception) { false } }
                 ?: return "not-yt"
