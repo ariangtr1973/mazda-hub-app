@@ -162,7 +162,7 @@ class MainActivity : Activity() {
             if (freeOk()) askPageForMaps(900L)
             pushJs("document.querySelectorAll('.picker.open').forEach(function(p){p.classList.remove('open')})")
             if (sheetOpen) { sheetOpen = false; if (tuckedPkg.isEmpty() && floatPkg.isNotEmpty()) tuckedPkg = floatPkg; restoreMaps() }
-            else main.postDelayed({ try { recoverMaps() } catch (e: Exception) { } }, 900)
+            else main.postDelayed({ try { if (!asking) recoverMaps() } catch (e: Exception) { } }, 900)
         }
     }
 
@@ -574,7 +574,9 @@ class MainActivity : Activity() {
     private var freeShown = false
     private var lastFree = 0L
     private fun freeOk(): Boolean = try { android.provider.Settings.Global.getInt(contentResolver, "enable_freeform_support", 0) == 1 } catch (e: Exception) { false }
+    @Volatile private var asking = false   // the assistant is up: nothing may be launched over it
     private fun showFreeMaps(intent: Intent? = null): Boolean {
+        if (asking) return false
         val r = paneRect ?: return false
         // v0.95: idle = Maps' driving view (map only, no cards or links). If Maps already has a navigation notification, just bring it back.
         val guiding = try { NowPlayingService.inst?.activeNotifications?.any { it.packageName == "com.google.android.apps.maps" && it.isOngoing } == true } catch (e: Exception) { false }
@@ -598,7 +600,7 @@ class MainActivity : Activity() {
     @Volatile private var ignoreHomeUntil = 0L
     private fun handingOver(): Boolean = folding || SystemClock.elapsedRealtime() - lastOutLaunch < 12000
     private fun ev(msg: String) { Ops.log(this, "[hub] " + msg); MixService.events = (listOf(java.text.SimpleDateFormat("h:mm:ss", java.util.Locale.US).format(java.util.Date()) + " " + msg) + MixService.events).take(6) }
-    override fun onStop() { super.onStop(); MixService.inst?.hideFrame(); hubStarted = false; paneRect = null; lockHandler.removeCallbacks(lockTick); updateRing(null); val np = floatingNavPkg().ifEmpty { floatPkg }; ev("hub left view" + (if (np.isNotEmpty()) ", tucking Maps" else "")); if (np.isNotEmpty()) { floatPkg = np; tuckedPkg = np; MixService.inst?.minimizeFloating(np) } }
+    override fun onStop() { super.onStop(); MixService.inst?.hideFrame(); hubStarted = false; paneRect = null; lockHandler.removeCallbacks(lockTick); updateRing(null); val np = if (asking) "" else floatingNavPkg().ifEmpty { floatPkg }; ev("hub left view" + (if (np.isNotEmpty()) ", tucking Maps" else "")); if (np.isNotEmpty()) { floatPkg = np; tuckedPkg = np; MixService.inst?.minimizeFloating(np) } }
     private fun saveFloat() { try { val r = floatRect ?: return; Ops.prefs(this).edit().putString("float_pkg", floatPkg).putString("float_rect", r.left.toString() + "," + r.top + "," + r.right + "," + r.bottom).apply() } catch (e: Exception) { } }
     private fun saveMin() { try { Ops.prefs(this).edit().putString("maps_min", minW.toString() + "," + minH).apply() } catch (e: Exception) { } }
     private fun loadMin() { try { val q = (Ops.prefs(this).getString("maps_min", "") ?: "").split(","); if (q.size == 2) { minW = 0; minH = 0 } } catch (e: Exception) { } }
@@ -1041,7 +1043,7 @@ class MainActivity : Activity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) goImmersive()
-        if (hasFocus) main.postDelayed({ try { recoverMaps() } catch (e: Exception) { } }, 1200)
+        if (hasFocus) main.postDelayed({ try { if (!asking) recoverMaps() } catch (e: Exception) { } }, 1200)
     }
 
     private fun audio() = getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
@@ -1508,6 +1510,8 @@ class MainActivity : Activity() {
         /** Waits for the spoken answer to end, then closes the assistant so the hub is left clean. */
         private fun watchAnswer() {
             val turn = ++askTurn
+            asking = true
+            var gone = 0
             // Gemini speaks on its own "assistant" volume (stream 11), which the hub's volume buttons don't touch
             try { audio().setStreamVolume(11, audio().getStreamMaxVolume(11), 0) } catch (e: Exception) { ev("could not raise assistant volume: " + e.message) }
             val resume = audio().isMusicActive
@@ -1521,19 +1525,27 @@ class MainActivity : Activity() {
                     u == android.media.AudioAttributes.USAGE_MEDIA || u == android.media.AudioAttributes.USAGE_ASSISTANT
                 }
             } catch (e: Exception) { false }
+            fun finish() {
+                asking = false
+                if (resume) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
+                lastFree = 0L
+                if (hubStarted) keepMaps()
+            }
             fun close(tries: Int) {
-                val s = MixService.inst ?: return
                 if (turn != askTurn) return
-                if (s.assistantUp() && tries < 3) { s.goBack(); main.postDelayed({ close(tries + 1) }, 700); return }
-                if (s.assistantUp()) s.goHome()
-                main.postDelayed({
-                    try { startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } catch (e: Exception) { }
-                    if (resume) mediaKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY)
-                }, 500)
+                val s = MixService.inst ?: run { finish(); return }
+                if (tries == 0) s.showCurtain()
+                if (s.assistantUp() && tries < 3) { s.goBack(); main.postDelayed({ close(tries + 1) }, 600); return }
+                try { startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } catch (e: Exception) { }
+                main.postDelayed({ finish() }, 600)
+                main.postDelayed({ s.hideCurtain() }, 2600)
             }
             fun tick() {
                 if (turn != askTurn) return
                 val now = android.os.SystemClock.elapsedRealtime()
+                // closed by hand: stop waiting
+                gone = if (now - start > 6000 && MixService.inst?.assistantUp() == false) gone + 1 else 0
+                if (gone >= 4) { finish(); return }
                 if (now - start > 4000 && talking()) {
                     // while it is speaking, the volume keys act on the assistant channel: push it to the top
                     if (!spoke) repeat(10) { try { audio().adjustSuggestedStreamVolume(android.media.AudioManager.ADJUST_RAISE, 11, 0) } catch (e: Exception) { } }
@@ -1582,7 +1594,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun keepMaps() {
             runOnUiThread {
                 val helper = MixService.inst ?: return@runOnUiThread
-                if (!freeOk() || !hubStarted || sheetOpen || Ops.sleeping() || SystemClock.elapsedRealtime() - lastFree < 8000) return@runOnUiThread
+                if (asking || !freeOk() || !hubStarted || sheetOpen || Ops.sleeping() || SystemClock.elapsedRealtime() - lastFree < 8000) return@runOnUiThread
                 val b = helper.floatBounds("com.google.android.apps.maps")
                 if (b == null || b.width() < 300) { helper.hideFrame(); showFreeMaps() } else paneRect?.let { freeShown = true; helper.showFrame(it, ringHue) }
             }
