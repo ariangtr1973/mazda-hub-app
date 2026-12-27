@@ -183,7 +183,7 @@ class MainActivity : Activity() {
                 override fun onFftDataCapture(vz: Visualizer?, fft: ByteArray?, r: Int) {
                     if (fft == null) return
                     val now = SystemClock.uptimeMillis()
-                    if (now - vizAt < 45) return
+                    if (now - vizAt < 35) return
                     vizAt = now
                     val nb = 48
                     val half = fft.size / 2
@@ -208,7 +208,7 @@ class MainActivity : Activity() {
                     sb.append(']')
                     pushJs("hub.setSpectrum(" + sb + ")")
                 }
-            }, Visualizer.getMaxCaptureRate() / 2, false, true)
+            }, Visualizer.getMaxCaptureRate(), false, true)
             v.enabled = true
             viz = v
         } catch (e: Exception) { viz = null }
