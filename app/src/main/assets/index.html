@@ -1913,6 +1913,7 @@
       const isMuted = $('gb-mute').textContent === 'Unmute';
       if ((m[1] === 'mute') !== isMuted) clickEl('gb-mute'); return;
     }
+    if (/^(ask|hey|ok|okay) ?(google|gemini)\b|^(ask a )?question$/.test(s)) { window.hubAsk(); return; }
     if (/\bmap\b.*\b(darker|lighter|brighter)\b|\b(darker|lighter|brighter|darken|lighten|brighten)\b.*\bmap\b|\b(darken|lighten|brighten) (the )?map\b/.test(s)) {
       try { const v = H().mapTint(/dark/.test(s) ? 10 : -10); voiceSay('Map tint ' + v + ' percent'); } catch (e) { } return;
     }
@@ -1962,6 +1963,11 @@
       if (/^(cancel|never ?mind|stop)$/.test(s)) { toast('Cancelled'); return; }
       if (/^(navigate|take me|drive|directions?|go|head)\b/.test(s) || /\b(darker|lighter|brighter|darken|lighten|brighten)\b.*\bmap\b|\bmap (darker|lighter|brighter)\b/.test(s)) return cmd(raw);
       window.hub.navVoice(t);
+    };
+    window.hubAsk = () => {
+      if (!NATIVE) { toast('Ask works in the Mazda Hub app'); return; }
+      let ok = false; try { ok = H().askGoogle(); } catch (e) { }
+      if (!ok) toast('Google assistant is not available');
     };
     window.hubSpeakDest = () => {
       if (!NATIVE) { toast('Voice works in the Mazda Hub app'); return; }
@@ -2555,6 +2561,11 @@
       mic.innerHTML = '<svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><div class="fn">Speak</div>';
       mic.addEventListener('click', () => window.hubSpeakDest());
       strip.append(mic);
+      const ask = document.createElement('div'); ask.className = 'fav'; ask.id = 'fav-ask'; ask.setAttribute('role', 'button'); ask.setAttribute('aria-label', 'Ask Google a question');
+      ask.style.borderColor = 'var(--accent)';
+      ask.innerHTML = '<svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4M12 18.5v.1"/><circle cx="12" cy="12" r="10"/></svg><div class="fn">Ask</div>';
+      ask.addEventListener('click', () => window.hubAsk());
+      strip.append(ask);
       list.forEach(id => { const t = tile(id); if (t) strip.append(t); });
       const add = document.createElement('div'); add.className = 'fav add'; add.setAttribute('role', 'button'); add.setAttribute('aria-label', 'Add favorite app'); add.textContent = '+';
       add.addEventListener('click', () => { if (!NATIVE) { toast('Favorites work in the Mazda Hub app'); return; } pick = true; replaceId = ''; openDrawer(); });

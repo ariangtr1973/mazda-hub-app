@@ -619,6 +619,14 @@ class MainActivity : Activity() {
     override fun startActivity(intent: Intent?, options: Bundle?) {
         val i = intent
         val target = i?.component?.packageName ?: i?.`package`
+        // v0.98: the Maps window always sits on top, so shrink it away before any other app opens (not for the assistant pop-up)
+        if (i != null && freeShown && freeOk() && target != "com.google.android.apps.maps" && target != packageName && i.action != Intent.ACTION_ASSIST) {
+            freeShown = false; MixService.inst?.hideFrame()
+            ignoreHomeUntil = SystemClock.elapsedRealtime() + 3000; lastOutLaunch = SystemClock.elapsedRealtime()
+            MixService.inst?.goHome()
+            main.postDelayed({ try { super@MainActivity.startActivity(i, options) } catch (e: Exception) { } }, 700L)
+            return
+        }
         val np = if (!folding) floatingNavPkg() else ""
         if (i != null && !folding && np.isNotEmpty() && target != np && target != packageName) {
             folding = true
@@ -1496,6 +1504,10 @@ class MainActivity : Activity() {
         /** The hub screen closed: put Maps back on the pane. */
         @JavascriptInterface fun unfoldMaps() { runOnUiThread { sheetOpen = false; if (freeOk()) askPageForMaps(500L) else restoreMaps() } }
         @JavascriptInterface fun freeMaps(): Boolean = freeOk()
+        /** Opens the tablet's Google assistant (Gemini) so a question can be asked aloud. */
+        @JavascriptInterface fun askGoogle(): Boolean = try {
+            startActivity(Intent(Intent.ACTION_ASSIST).setPackage("com.google.android.googlequicksearchbox").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+        } catch (e: Exception) { false }
         /** "Stop navigation" by voice: reopening the driving view ends the Maps route. */
         @JavascriptInterface fun driveView() { runOnUiThread { if (freeOk() && !sheetOpen) showFreeMaps(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:/?free=1&mode=d&entry=fnls")).setPackage("com.google.android.apps.maps")) } }
         /** Darker (+) or lighter (-) tint over the Maps window; returns the new strength in percent. */
