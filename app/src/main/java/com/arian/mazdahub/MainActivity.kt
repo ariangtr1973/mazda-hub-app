@@ -1495,6 +1495,14 @@ class MainActivity : Activity() {
         /** The hub screen closed: put Maps back on the pane. */
         @JavascriptInterface fun unfoldMaps() { runOnUiThread { sheetOpen = false; if (freeOk()) askPageForMaps(500L) else restoreMaps() } }
         @JavascriptInterface fun freeMaps(): Boolean = freeOk()
+        /** Darker (+) or lighter (-) tint over the Maps window; returns the new strength in percent. */
+        @JavascriptInterface fun mapTint(delta: Int): Int {
+            val p = Ops.prefs(this@MainActivity)
+            val v = (p.getInt("map_tint", 25) + delta).coerceIn(0, 60)
+            p.edit().putInt("map_tint", v).apply()
+            runOnUiThread { val r = paneRect; if (r != null && freeShown && !sheetOpen) MixService.inst?.showFrame(r, ringHue) }
+            return v
+        }
         /** The page asks for Maps on the pane (only when navigation is set to the Maps app). */
         @JavascriptInterface fun showMaps() { runOnUiThread { if (freeOk() && hubStarted && !sheetOpen && SystemClock.elapsedRealtime() - lastFree > 4000) showFreeMaps() } }
         /** Keeps Maps on the pane: only acts when the helper can see that the window is gone (closed or shrunk to its bubble). */

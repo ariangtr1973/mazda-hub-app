@@ -99,9 +99,11 @@ class MixService : AccessibilityService() {
     // v0.95: a dark frame drawn over Samsung's white window edge around Maps; touches pass straight through
     private var frameView: android.view.View? = null
     private var frameAt: android.graphics.Rect? = null
+    private var frameTint = -1
     fun showFrame(win: android.graphics.Rect, hue: Int) {
-        if (frameView != null && frameAt == win) return
-        hideFrame()
+        val tint = Ops.prefs(this).getInt("map_tint", 25)   // percent of black laid over the map
+        if (frameView != null && frameAt == win && frameTint == tint) return
+        hideFrame(); frameTint = tint
         val outer = android.graphics.Rect(win.left - 4, win.top - 9, win.right + 4, win.bottom + 4)
         val v = object : android.view.View(this) {
             private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.45f, 0.13f)) }
@@ -113,6 +115,7 @@ class MixService : AccessibilityService() {
                     addRoundRect(0f, 0f, w, h, 16f, 16f, android.graphics.Path.Direction.CW)
                     addRoundRect(5f, 10f, w - 5f, h - 5f, 10f, 10f, android.graphics.Path.Direction.CW)
                 }
+                if (tint > 0) c.drawRect(5f, 10f, w - 5f, h - 5f, android.graphics.Paint().apply { color = android.graphics.Color.argb(tint * 255 / 100, 0, 0, 0) })
                 c.drawPath(ring, fill)
                 c.drawRoundRect(1f, 1f, w - 1f, h - 1f, 15f, 15f, line)
             }
