@@ -1478,7 +1478,10 @@ class MainActivity : Activity() {
                 try {
                     val loc = IntArray(2); web.getLocationOnScreen(loc)
                     val nr = android.graphics.Rect(l + loc[0], t + loc[1], r + loc[0], b + loc[1])
+                    val moved = paneRect != null && paneRect != nr
                     paneRect = nr
+                    // v1.06: the pane changed size: put the open Maps window back on it
+                    if (moved && freeShown && freeOk() && hubStarted && !sheetOpen) showFreeMaps()
                     if (tuckedPkg.isNotEmpty() && hubStarted && !sheetOpen && !handingOver() && !retryQueued && SystemClock.elapsedRealtime() >= pausedUntil && SystemClock.elapsedRealtime() - lastRestoreAt >= 3000 && SystemClock.elapsedRealtime() - lastOutLaunch >= 5000) {
                         ev("pane measured, bringing Maps back"); restoreMaps()
                     }
