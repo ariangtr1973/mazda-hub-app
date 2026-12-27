@@ -96,6 +96,42 @@ class MixService : AccessibilityService() {
     fun goBack() { performGlobalAction(GLOBAL_ACTION_BACK) }
     fun goHome() { performGlobalAction(GLOBAL_ACTION_HOME) }
 
+    // v0.95: a dark frame drawn over Samsung's white window edge around Maps; touches pass straight through
+    private var frameView: android.view.View? = null
+    private var frameAt: android.graphics.Rect? = null
+    fun showFrame(win: android.graphics.Rect, hue: Int) {
+        if (frameView != null && frameAt == win) return
+        hideFrame()
+        val outer = android.graphics.Rect(win.left - 4, win.top - 9, win.right + 4, win.bottom + 4)
+        val v = object : android.view.View(this) {
+            private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.45f, 0.13f)) }
+            private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = 1.5f; color = android.graphics.Color.HSVToColor(90, floatArrayOf(hue.toFloat(), 0.5f, 0.85f)) }
+            override fun onDraw(c: android.graphics.Canvas) {
+                val w = width.toFloat(); val h = height.toFloat()
+                val ring = android.graphics.Path().apply {
+                    fillType = android.graphics.Path.FillType.EVEN_ODD
+                    addRoundRect(0f, 0f, w, h, 16f, 16f, android.graphics.Path.Direction.CW)
+                    addRoundRect(5f, 10f, w - 5f, h - 5f, 10f, 10f, android.graphics.Path.Direction.CW)
+                }
+                c.drawPath(ring, fill)
+                c.drawRoundRect(1f, 1f, w - 1f, h - 1f, 15f, 15f, line)
+            }
+        }
+        val lp = android.view.WindowManager.LayoutParams(outer.width(), outer.height(),
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            android.graphics.PixelFormat.TRANSLUCENT)
+        lp.gravity = android.view.Gravity.TOP or android.view.Gravity.LEFT; lp.x = outer.left; lp.y = outer.top
+        if (android.os.Build.VERSION.SDK_INT >= 30) lp.fitInsetsTypes = 0
+        try { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).addView(v, lp); frameView = v; frameAt = android.graphics.Rect(win) } catch (e: Exception) { }
+    }
+    fun hideFrame() {
+        val v = frameView ?: return
+        frameView = null; frameAt = null
+        try { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).removeView(v) } catch (e: Exception) { }
+    }
+
     /** Same as pressing the power button: the screen goes dark. Used after the car turns off if the screen stays lit. */
     fun lockScreen(): Boolean = if (android.os.Build.VERSION.SDK_INT >= 28) performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else false
 
