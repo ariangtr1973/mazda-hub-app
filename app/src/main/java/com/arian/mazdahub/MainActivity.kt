@@ -1534,7 +1534,11 @@ class MainActivity : Activity() {
             fun tick() {
                 if (turn != askTurn) return
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (now - start > 4000 && talking()) { spoke = true; quiet = 0L } else if (spoke && quiet == 0L) quiet = now
+                if (now - start > 4000 && talking()) {
+                    // while it is speaking, the volume keys act on the assistant channel: push it to the top
+                    if (!spoke) repeat(10) { try { audio().adjustSuggestedStreamVolume(android.media.AudioManager.ADJUST_RAISE, 11, 0) } catch (e: Exception) { } }
+                    spoke = true; quiet = 0L
+                } else if (spoke && quiet == 0L) quiet = now
                 val finished = spoke && quiet != 0L && now - quiet > 6000
                 if (finished || (!spoke && now - start > 35000) || now - start > 90000) {
                     ev("assistant closing, answer heard=" + spoke)
