@@ -1908,7 +1908,7 @@
       if (window.hub.navVoice) { voiceSay('Looking for ' + m[1]); window.hub.navVoice(m[1]); } else voiceSay('Navigation is not ready');
       return;
     }
-    if (/\b(end|stop|cancel)\b.*\b(navigation|directions|route|trip)\b/.test(s)) { voiceSay('Navigation ended'); clickEl('gb-end'); return; }
+    if (/\b(end|stop|cancel)\b.*\b(navigation|directions|route|trip)\b/.test(s)) { voiceSay('Navigation ended'); clickEl('gb-end'); try { if (NATIVE && H().freeMaps()) H().driveView(); } catch (e) { } return; }
     if ((m = s.match(/\b(mute|unmute)\b.*\b(directions|navigation|guidance)\b/))) {
       const isMuted = $('gb-mute').textContent === 'Unmute';
       if ((m[1] === 'mute') !== isMuted) clickEl('gb-mute'); return;

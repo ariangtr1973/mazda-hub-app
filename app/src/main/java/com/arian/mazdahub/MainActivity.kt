@@ -589,6 +589,7 @@ class MainActivity : Activity() {
             val at = android.graphics.Rect(r); main.postDelayed({ if (hubStarted && !sheetOpen && freeShown) MixService.inst?.showFrame(at, ringHue) }, 900L); true
         } catch (e: Exception) { ev("Maps window failed: " + e.javaClass.simpleName); false }
     }
+    fun backToDrive() { runOnUiThread { if (freeOk() && hubStarted && !sheetOpen) showFreeMaps() } }
     private fun askPageForMaps(delay: Long) { main.postDelayed({ try { if (hubStarted && !sheetOpen) pushJs("window.hubShowMaps && window.hubShowMaps()") } catch (e: Exception) { } }, delay) }
     private var restoreWaits = 0
     /** Leaving the hub: the floating Maps window steps back with it. */
@@ -1495,6 +1496,8 @@ class MainActivity : Activity() {
         /** The hub screen closed: put Maps back on the pane. */
         @JavascriptInterface fun unfoldMaps() { runOnUiThread { sheetOpen = false; if (freeOk()) askPageForMaps(500L) else restoreMaps() } }
         @JavascriptInterface fun freeMaps(): Boolean = freeOk()
+        /** "Stop navigation" by voice: reopening the driving view ends the Maps route. */
+        @JavascriptInterface fun driveView() { runOnUiThread { if (freeOk() && !sheetOpen) showFreeMaps(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:/?free=1&mode=d&entry=fnls")).setPackage("com.google.android.apps.maps")) } }
         /** Darker (+) or lighter (-) tint over the Maps window; returns the new strength in percent. */
         @JavascriptInterface fun mapTint(delta: Int): Int {
             val p = Ops.prefs(this@MainActivity)
