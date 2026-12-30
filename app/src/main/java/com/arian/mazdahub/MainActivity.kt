@@ -638,7 +638,7 @@ class MainActivity : Activity() {
     } catch (e: Exception) { "" }
     fun pushSnap() { val j = snapJson(); if (j.isNotEmpty()) pushJs("window.hubMapSnap && hubMapSnap(" + org.json.JSONObject.quote(j) + ")") }
     private fun coverPane() { val p = paneRect ?: lastPane ?: return; if (freeOk() && !sheetOpen && !asking) MixService.inst?.showCover(p) }
-    private fun away(): Boolean = !hubStarted || SystemClock.elapsedRealtime() - leavingAt < 5000 || otherInFront()
+    private fun away(): Boolean = !hubStarted || SystemClock.elapsedRealtime() - leavingAt < 8000 || otherInFront()
     /** The hub is not what he is looking at (the screen itself decides; Android's own word only when the screen cannot be read). */
     private fun gone(): Boolean = if (MixService.inst?.frontApp() != null) otherInFront() else !hubStarted
     private var strayAt = 0L
@@ -681,6 +681,8 @@ class MainActivity : Activity() {
     override fun startActivity(intent: Intent?, options: Bundle?) {
         val i = intent
         val target = i?.component?.packageName ?: i?.`package`
+        // v1.25: from the drawer the map is already away: it may not come back over the app that is just opening
+        if (i != null && target != null && target != MAPS && target != packageName && i.action != Intent.ACTION_ASSIST) leavingAt = SystemClock.elapsedRealtime()
         // v0.98: the Maps window always sits on top, so put it away before any other app opens (not for the assistant pop-up)
         if (i != null && freeOk() && target != MAPS && target != packageName && i.action != Intent.ACTION_ASSIST && (freeShown || MixService.inst?.floating(MAPS) != null)) {
             lastOutLaunch = SystemClock.elapsedRealtime(); leavingAt = SystemClock.elapsedRealtime()

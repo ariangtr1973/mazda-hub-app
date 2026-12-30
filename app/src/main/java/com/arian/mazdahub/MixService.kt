@@ -78,10 +78,10 @@ class MixService : AccessibilityService() {
     /** Google Maps is on its pane and shows its driving view or a route, not its logo, search page or an empty screen. */
     private fun settled(pane: Rect?): Boolean = try {
         val b = floating(MAPS)
-        var ok = false
+        var ok = false; var front = false      // front: Maps' own start page is still showing
         if (b != null && (pane == null || Math.abs(b.left - pane.left) < 15 && Math.abs(b.top - pane.top) < 15))
-            for (w in windows ?: emptyList()) { val n = w.root ?: continue; if (n.packageName?.toString() == MAPS) walk(n) { k -> if (!ok && Regex("(?i)set destination|audio level|re-?center|close navigation|exit navigation").containsMatchIn(label(k))) ok = true } }
-        ok
+            for (w in windows ?: emptyList()) { val n = w.root ?: continue; if (n.packageName?.toString() == MAPS) walk(n) { k -> if (!ok && Regex("(?i)set destination|audio level|re-?center|close navigation|exit navigation").containsMatchIn(label(k))) ok = true; if (Regex("(?i)^(explore|contribute|search here)").containsMatchIn(label(k)) && k.isVisibleToUser) front = true } }
+        ok && !front
     } catch (e: Exception) { false }
 
     fun showCover(pane: Rect, untilSettled: Boolean = true) {
@@ -156,7 +156,7 @@ class MixService : AccessibilityService() {
             if (floating(pkg) == null) { putting = false; done(); return }
             val age = SystemClock.elapsedRealtime() - t0
             val seen = rowOpen(b)
-            if ((seen && age >= 260) || age >= 520 + 200 * round) { floatLog = (if (seen) "row seen" else "row not seen") + " at $age ms, round $round"; Ops.log(this, "[helper] $floatLog"); h.postDelayed({ tapAt(x, y); check(0) }, if (seen) 90L else 0L); return }
+            if ((seen && age >= 260) || age >= 1000) { floatLog = (if (seen) "row seen" else "row not seen") + " at $age ms, round $round"; Ops.log(this, "[helper] $floatLog"); h.postDelayed({ tapAt(x, y); check(0) }, if (seen) 90L else 0L); return }
             h.postDelayed({ look() }, 60)
         }
         h.postDelayed({ look() }, 200)
