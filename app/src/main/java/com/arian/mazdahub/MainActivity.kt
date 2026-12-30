@@ -616,7 +616,7 @@ class MainActivity : Activity() {
         freeShown = false
         // behind: the picture of the map stays up while the window is being closed, so nothing is seen of it
         if (behind) { helper?.hideCover(); (paneRect ?: lastPane)?.let { helper?.showCover(it, false) }; main.postDelayed({ helper?.hideCover() }, 2600L) } else helper?.hideCover()
-        helper?.hideFrame()
+        if (behind) main.postDelayed({ helper?.hideFrame() }, 260L) else helper?.hideFrame()
         if (helper == null || helper.floating(MAPS) == null) { then(); return }
         val route = guiding()
         lastFree = 0L
@@ -630,6 +630,13 @@ class MainActivity : Activity() {
         return f != packageName && f != MAPS && f !in notApps
     }
     private var lastPane: android.graphics.Rect? = null
+    private fun snapJson(): String = try {
+        val r = android.graphics.Rect.unflattenFromString(Ops.prefs(this).getString("map_snap", "") ?: "")
+        val f = java.io.File(filesDir, "map.jpg"); val loc = IntArray(2); web.getLocationOnScreen(loc)
+        if (r == null || !f.exists()) "" else org.json.JSONObject().put("l", r.left - loc[0]).put("t", r.top - loc[1]).put("w", r.width()).put("h", r.height())
+            .put("d", "data:image/jpeg;base64," + android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP)).toString()
+    } catch (e: Exception) { "" }
+    fun pushSnap() { val j = snapJson(); if (j.isNotEmpty()) pushJs("window.hubMapSnap && hubMapSnap(" + org.json.JSONObject.quote(j) + ")") }
     private fun coverPane() { val p = paneRect ?: lastPane ?: return; if (freeOk() && !sheetOpen && !asking) MixService.inst?.showCover(p) }
     private fun away(): Boolean = !hubStarted || SystemClock.elapsedRealtime() - leavingAt < 5000 || otherInFront()
     /** The hub is not what he is looking at (the screen itself decides; Android's own word only when the screen cannot be read). */
@@ -680,7 +687,7 @@ class MainActivity : Activity() {
             // v1.20: close the map behind its picture (under a second), then the app: it never has the map on top of it
             var gone = false
             fun go() { if (gone) return; gone = true; leavingAt = SystemClock.elapsedRealtime(); lastOutLaunch = leavingAt; try { super@MainActivity.startActivity(i, options) } catch (e: Exception) { } }
-            mapsAway(true) { go() }
+            mapsAway(true) { MixService.inst?.hideCover(); go() }
             main.postDelayed({ go() }, 1500L)
             for (d in longArrayOf(1800L, 3200L, 5000L, 8000L)) main.postDelayed({ mapsStray() }, d)
             return
@@ -807,7 +814,7 @@ class MainActivity : Activity() {
         }
         return ""
     }
-    override fun onPause() { visible = false; stopViz(); stopLoc(); super.onPause() }
+    override fun onPause() { visible = false; if (leavingAt > 0) MixService.inst?.hideCover(); stopViz(); stopLoc(); super.onPause() }
 
     /** Tries three ways to get the hub back in front of the music app. */
     private fun bringHubToFront(id: Int) {
@@ -1518,6 +1525,8 @@ class MainActivity : Activity() {
         /** Starts turn-by-turn to a place in the navigation app, in the hub's map pane. */
         /** Spoken destination (address or place name): Maps/Waze find it themselves, which works far better for businesses than our own search. */
         /** The page tells us where the map pane is (in pixels inside the page); we add where the page sits on the screen. */
+        /** The last picture of the settled map, for the page's own pane. */
+        @JavascriptInterface fun mapSnap(): String = this@MainActivity.snapJson()
         @JavascriptInterface fun setPane(l: Int, t: Int, r: Int, b: Int) {
             runOnUiThread {
                 try {

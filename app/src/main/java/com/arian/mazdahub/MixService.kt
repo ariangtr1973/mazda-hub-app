@@ -66,7 +66,7 @@ class MixService : AccessibilityService() {
                         val b = android.graphics.Bitmap.createBitmap(full, c.left, c.top, c.width(), c.height())
                         snap = b; snapRect = Rect(c)
                         Thread { try { snapFile().outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
-                            Ops.prefs(this@MixService).edit().putString("map_snap", c.flattenToString()).apply() } catch (e: Exception) { } }.start()
+                            Ops.prefs(this@MixService).edit().putString("map_snap", c.flattenToString()).commit(); h.post { MainActivity.live?.pushSnap() } } catch (e: Exception) { } }.start()
                         Ops.log(this@MixService, "[helper] map picture kept")
                     } catch (e: Exception) { Ops.log(this@MixService, "[helper] map picture: " + e.javaClass.simpleName) }
                 }
@@ -137,7 +137,7 @@ class MixService : AccessibilityService() {
     fun putAway(pkg: String, close: Boolean, round: Int = 0, done: () -> Unit) {
         val b = floating(pkg)
         if (b == null) { putting = false; done(); return }
-        if (round == 0) { if (putting) { h.postDelayed({ done() }, 900); return }; putting = true; hideFrame() }
+        if (round == 0) { if (putting) { h.postDelayed({ done() }, 900); return }; putting = true; if (cover == null) hideFrame() }
         if (round >= 3) { putting = false; floatLog = "could not put $pkg away"; Ops.log(this, "[helper] $floatLog"); done(); return }
         val y = b.top - 3
         val step = Math.round(40f * resources.displayMetrics.density)      // the buttons are 40 dp apart, minimize sits right under the handle
@@ -145,7 +145,7 @@ class MixService : AccessibilityService() {
         h.postDelayed({
             tapAt(b.centerX() + (if (close) 2 * step else 0), y)
             h.postDelayed({ putAway(pkg, close, round + 1, done) }, 380)
-        }, 340L + round * 200)
+        }, (if (round == 0) 430L else 560L))
     }
 
     fun begin(targetPkg: String) {
