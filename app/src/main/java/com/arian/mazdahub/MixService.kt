@@ -117,7 +117,7 @@ class MixService : AccessibilityService() {
         cover = null
         fun off() { try { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).removeView(v) } catch (e: Exception) { } }
         val f = waiting; waiting = null
-        if (soft) { if (f != null) showFrame(f.first, f.second); h.postDelayed({ off() }, 90) } else off()
+        if (soft) { if (f != null) showFrame(f.first, f.second); h.postDelayed({ off() }, 40) } else off()
     }
 
     private val MAPS = "com.google.android.apps.maps"
@@ -141,11 +141,16 @@ class MixService : AccessibilityService() {
         if (round >= 3) { putting = false; floatLog = "could not put $pkg away"; Ops.log(this, "[helper] $floatLog"); done(); return }
         val y = b.top - 3
         val step = Math.round(40f * resources.displayMetrics.density)      // the buttons are 40 dp apart, minimize sits right under the handle
+        val x = b.centerX() + (if (close) 2 * step else 0)
         tapAt(b.centerX(), y)
-        h.postDelayed({
-            tapAt(b.centerX() + (if (close) 2 * step else 0), y)
-            h.postDelayed({ putAway(pkg, close, round + 1, done) }, 380)
-        }, (if (round == 0) 430L else 560L))
+        // v1.23: press, look, press again: on a busy tablet the row opens late. The handle is never pressed while the row may still be open: minimize sits exactly there.
+        fun press(n: Int) {
+            if (floating(pkg) == null) { putting = false; done(); return }
+            if (n >= 4) { h.postDelayed({ putAway(pkg, close, round + 1, done) }, 1300); return }
+            tapAt(x, y)
+            h.postDelayed({ press(n + 1) }, if (n == 0) 260L else 300L)
+        }
+        h.postDelayed({ press(0) }, if (round == 0) 330L else 480L)
     }
 
     fun begin(targetPkg: String) {

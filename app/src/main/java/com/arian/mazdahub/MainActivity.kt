@@ -688,7 +688,7 @@ class MainActivity : Activity() {
             var gone = false
             fun go() { if (gone) return; gone = true; leavingAt = SystemClock.elapsedRealtime(); lastOutLaunch = leavingAt; try { super@MainActivity.startActivity(i, options) } catch (e: Exception) { } }
             mapsAway(true) { MixService.inst?.hideCover(); go() }
-            main.postDelayed({ go() }, 1500L)
+            main.postDelayed({ go() }, 2200L)
             for (d in longArrayOf(1800L, 3200L, 5000L, 8000L)) main.postDelayed({ mapsStray() }, d)
             return
         }
