@@ -75,6 +75,8 @@ class MainActivity : Activity() {
             .build()
 
         web = WebView(this)
+        // v1.19: Android dropped the hub's page while another app was open; then the hub came back black for seconds
+        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
         web.setBackgroundColor(Color.BLACK)
         setContentView(web)
         goImmersive()
@@ -726,7 +728,7 @@ class MainActivity : Activity() {
         if (MixService.inst == null) ev(if (helperSwitchedOn()) "helper is switched on in Accessibility but Android has not connected it" else "helper is switched OFF in Accessibility")
         val pk = tuckedPkg
         val justLaunched = SystemClock.elapsedRealtime() - lastOutLaunch < 5000
-        if (freeOk()) { askPageForMaps(300L); askPageForMaps(1200L) }
+        if (freeOk()) askPageForMaps(if (MixService.inst?.coverUp() == true) 2600L else 1200L)      // the hub draws itself first; the picture of the map is already up
         ev("hub back in view" + (if (pk.isNotEmpty()) (if (justLaunched) ", skipped Maps (app just opened)" else ", bringing Maps back") else ""))
         if (pk.isNotEmpty() && !justLaunched && !sheetOpen) restoreMaps()
     }

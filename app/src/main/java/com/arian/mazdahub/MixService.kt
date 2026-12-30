@@ -116,7 +116,8 @@ class MixService : AccessibilityService() {
         val v = cover ?: return
         cover = null
         fun off() { try { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).removeView(v) } catch (e: Exception) { } }
-        if (soft) v.animate().alpha(0f).setDuration(260).withEndAction { off() }.start() else off()
+        val f = waiting; waiting = null
+        if (soft) { if (f != null) showFrame(f.first, f.second); h.postDelayed({ off() }, 90) } else off()
     }
 
     private val MAPS = "com.google.android.apps.maps"
@@ -144,7 +145,7 @@ class MixService : AccessibilityService() {
         h.postDelayed({
             tapAt(b.centerX() + (if (close) 2 * step else 0), y)
             h.postDelayed({ putAway(pkg, close, round + 1, done) }, 380)
-        }, 260L + round * 200)
+        }, 340L + round * 200)
     }
 
     fun begin(targetPkg: String) {
@@ -256,8 +257,10 @@ class MixService : AccessibilityService() {
     private var frameView: android.view.View? = null
     private var frameAt: android.graphics.Rect? = null
     private var frameTint = -1
+    private var waiting: Pair<android.graphics.Rect, Int>? = null
     fun showFrame(win: android.graphics.Rect, hue: Int) {
         val tint = Ops.prefs(this).getInt("map_tint", 25)   // percent of black laid over the map
+        if (cover != null) { waiting = Pair(android.graphics.Rect(win), hue); return }          // the picture already has the frame and the tint in it
         if (frameView != null && frameAt == win && frameTint == tint) return
         hideFrame(); frameTint = tint
         val outer = android.graphics.Rect(win.left - 4, win.top - 9, win.right + 4, win.bottom + 4)
