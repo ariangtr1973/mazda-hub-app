@@ -308,7 +308,7 @@ object Ops {
         setScreenTimeout(c, 4 * 60 * 60 * 1000)
         scheduleReset(c)
         wakeScreen(c)
-        val i = Intent(c, MainActivity::class.java)
+        val i = MainActivity.open(c)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
             .putExtra("auto", true)
         try { c.startActivity(i) } catch (e: Exception) { log(c, "Could not open the hub: " + e.javaClass.simpleName) }

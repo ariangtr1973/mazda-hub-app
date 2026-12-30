@@ -811,7 +811,7 @@ class MainActivity : Activity() {
 
     /** Tries three ways to get the hub back in front of the music app. */
     private fun bringHubToFront(id: Int) {
-        val me = Intent(this, MainActivity::class.java)
+        val me = MainActivity.open(this)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         try { startActivity(me) } catch (e: Exception) { }
         main.postDelayed({
