@@ -175,47 +175,65 @@ class MainActivity : Activity() {
 
     // ---- live spectrum for the visualizer (needs the microphone permission; nothing is recorded) ----
     private var viz: Visualizer? = null
-    private var vizAt = 0L
 
+    /**
+     * v1.26: in step with the song. The old way got a sample 20 times a second, each one stretched by Android to the same loudness
+     * (so hits hardly stood out), and samples queued up when the tablet was busy. Now the hub asks for the sound itself about 45 times a second,
+     * keeps its real loudness, and only ever has one sample on its way to the page: a late one is dropped, never queued.
+     */
     private fun startViz() {
         if (viz != null || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        val v: Visualizer
         try {
-            val v = Visualizer(0)
+            v = Visualizer(0)
             v.captureSize = Visualizer.getCaptureSizeRange()[1].coerceAtMost(1024)
-            v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
-                override fun onWaveFormDataCapture(vz: Visualizer?, w: ByteArray?, r: Int) {}
-                override fun onFftDataCapture(vz: Visualizer?, fft: ByteArray?, r: Int) {
-                    if (fft == null) return
-                    val now = SystemClock.uptimeMillis()
-                    if (now - vizAt < 35) return
-                    vizAt = now
-                    val nb = 48
-                    val half = fft.size / 2
-                    val sb = StringBuilder("[")
-                    var peak = 0f
-                    for (i in 0 until nb) {
-                        val k0 = Math.pow((i / nb.toDouble()), 2.0) * (half * 0.55)
-                        val k1 = Math.pow(((i + 1) / nb.toDouble()), 2.0) * (half * 0.55)
-                        var m = 0f
-                        var k = Math.max(1, k0.toInt())
-                        val kEnd = Math.max(k + 1, k1.toInt())
-                        while (k < kEnd && 2 * k + 1 < fft.size) {
-                            val re = fft[2 * k].toFloat(); val im = fft[2 * k + 1].toFloat()
-                            m = Math.max(m, Math.sqrt((re * re + im * im).toDouble()).toFloat())
-                            k++
-                        }
-                        val v2 = Math.min(1f, Math.sqrt((m / 128f).toDouble()).toFloat() * 1.1f)
-                        if (v2 > peak) peak = v2
-                        if (i > 0) sb.append(',')
-                        sb.append(String.format(java.util.Locale.US, "%.2f", v2))
-                    }
-                    sb.append(']')
-                    pushJs("hub.setSpectrum(" + sb + ")")
-                }
-            }, Visualizer.getMaxCaptureRate(), false, true)
+            v.scalingMode = Visualizer.SCALING_MODE_AS_PLAYED
             v.enabled = true
             viz = v
-        } catch (e: Exception) { viz = null }
+        } catch (e: Exception) { viz = null; return }
+        Thread {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY)
+            val nb = 48
+            val fft = ByteArray(v.captureSize); val half = fft.size / 2; val m = FloatArray(nb)
+            val lo = IntArray(nb) { Math.max(1, (Math.pow(it / nb.toDouble(), 2.0) * (half * 0.55)).toInt()) }
+            val hi = IntArray(nb) { Math.max(lo[it] + 1, (Math.pow((it + 1) / nb.toDouble(), 2.0) * (half * 0.55)).toInt()) }
+            var ref = 12f; var faint = 0; var last = SystemClock.uptimeMillis(); var quiet = false
+            val busy = java.util.concurrent.atomic.AtomicLong(0L)
+            var polls = 0; var sent = 0; var rawTop = 0f; var statAt = last; var stats = 0
+            val lags = java.util.concurrent.atomic.AtomicReference("")
+            while (viz === v) {
+                try {
+                    val t0 = SystemClock.uptimeMillis(); val wall = System.currentTimeMillis()
+                    if (v.getFft(fft) != Visualizer.SUCCESS) { Thread.sleep(60); continue }
+                    polls++
+                    var top = 0f
+                    for (i in 0 until nb) {
+                        var x = 0f; var k = lo[i]
+                        while (k < hi[i] && 2 * k + 1 < fft.size) { val re = fft[2 * k].toFloat(); val im = fft[2 * k + 1].toFloat(); x = Math.max(x, re * re + im * im); k++ }
+                        m[i] = Math.sqrt(x.toDouble()).toFloat(); if (m[i] > top) top = m[i]
+                    }
+                    if (top > rawTop) rawTop = top
+                    ref = Math.max(Math.max(4f, top), ref * (1f - 0.06f * (t0 - last) / 1000f)); last = t0
+                    // turned down so far that the real loudness has no detail left: let Android stretch it after all
+                    if (top > 0f && ref < 7f) { if (++faint == 150) try { v.scalingMode = Visualizer.SCALING_MODE_NORMALIZED } catch (e: Exception) { } } else if (faint < 150) faint = 0
+                    val still = top == 0f
+                    if (!(still && quiet) && t0 - busy.get() > 400) {
+                        val sb = StringBuilder("hub.setSpectrum([")
+                        for (i in 0 until nb) { if (i > 0) sb.append(','); sb.append((Math.sqrt((m[i] / ref).toDouble()) * 100).toInt() / 100f) }
+                        sb.append("],").append(wall).append(")")
+                        busy.set(t0); sent++; quiet = still
+                        runOnUiThread { try { web.evaluateJavascript(sb.toString()) { r -> lags.set(r ?: ""); busy.set(0L) } } catch (e: Exception) { busy.set(0L) } }
+                    }
+                    if (t0 - statAt > 8000) {
+                        if (stats < 4 && rawTop > 0f) { stats++
+                            val out = try { (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).getDevices(2).joinToString("/") { it.type.toString() } } catch (e: Exception) { "?" }
+                            Ops.log(this, "[wave] " + polls * 1000L / (t0 - statAt) + " samples/s, " + sent * 1000L / (t0 - statAt) + " shown/s, delay " + lags.get() + ", loudest " + rawTop.toInt() + ", out " + out + (if (faint >= 150) ", stretched" else "")) }
+                        polls = 0; sent = 0; rawTop = 0f; statAt = t0
+                    }
+                    Thread.sleep(Math.max(4L, 22L - (SystemClock.uptimeMillis() - t0)))
+                } catch (e: Exception) { if (viz === v) try { Thread.sleep(200) } catch (x: Exception) { } }
+            }
+        }.start()
     }
 
     // ---- live location for the hub map ----

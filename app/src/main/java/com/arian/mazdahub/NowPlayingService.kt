@@ -271,7 +271,7 @@ class NowPlayingService : NotificationListenerService() {
             o.put("dur", (m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L) / 1000.0)
             val playing = st?.state == PlaybackState.STATE_PLAYING || st?.state == PlaybackState.STATE_BUFFERING
             var pos = (st?.position ?: 0L).toDouble()
-            if (st != null && playing) pos += (SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed
+            if (st != null && st.state == PlaybackState.STATE_PLAYING) pos += (SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed
             o.put("pos", pos / 1000.0)
             o.put("playing", playing)
             val key = o.getString("title") + "|" + o.getString("artist")
