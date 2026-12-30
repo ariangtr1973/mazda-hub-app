@@ -58,6 +58,8 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // v1.20: never two hubs in memory (one opened by its icon or by the car, one as the home screen): the older one goes
+        live?.let { if (it !== this) { Ops.log(this, "[hub] closed a second copy of the hub"); try { it.finishAndRemoveTask() } catch (e: Exception) { } } }
         loadFloat()
         // v0.91: once, make Metrolist the music app (it can still be changed in the music picker).
         try {
@@ -609,9 +611,12 @@ class MainActivity : Activity() {
     private val MAPS = "com.google.android.apps.maps"
     private fun guiding(): Boolean = NowPlayingService.inst?.mapsGuiding() == true
     /** Maps off the screen (closed, or minimized while a route is running), then go on with what he asked for. */
-    private fun mapsAway(then: () -> Unit = {}) {
+    private fun mapsAway(behind: Boolean = false, then: () -> Unit = {}) {
         val helper = MixService.inst
-        freeShown = false; helper?.hideFrame(); helper?.hideCover()
+        freeShown = false
+        // behind: the picture of the map stays up while the window is being closed, so nothing is seen of it
+        if (behind) { helper?.hideCover(); (paneRect ?: lastPane)?.let { helper?.showCover(it, false) }; main.postDelayed({ helper?.hideCover() }, 2600L) } else helper?.hideCover()
+        helper?.hideFrame()
         if (helper == null || helper.floating(MAPS) == null) { then(); return }
         val route = guiding()
         lastFree = 0L
@@ -672,9 +677,11 @@ class MainActivity : Activity() {
         // v0.98: the Maps window always sits on top, so put it away before any other app opens (not for the assistant pop-up)
         if (i != null && freeOk() && target != MAPS && target != packageName && i.action != Intent.ACTION_ASSIST && (freeShown || MixService.inst?.floating(MAPS) != null)) {
             lastOutLaunch = SystemClock.elapsedRealtime(); leavingAt = SystemClock.elapsedRealtime()
-            // v1.18: the other app starts at once and loads while the map is being closed, instead of after it
-            mapsAway()
-            main.postDelayed({ try { super@MainActivity.startActivity(i, options) } catch (e: Exception) { } }, 330L)
+            // v1.20: close the map behind its picture (under a second), then the app: it never has the map on top of it
+            var gone = false
+            fun go() { if (gone) return; gone = true; leavingAt = SystemClock.elapsedRealtime(); lastOutLaunch = leavingAt; try { super@MainActivity.startActivity(i, options) } catch (e: Exception) { } }
+            mapsAway(true) { go() }
+            main.postDelayed({ go() }, 1500L)
             for (d in longArrayOf(1800L, 3200L, 5000L, 8000L)) main.postDelayed({ mapsStray() }, d)
             return
         }
@@ -1004,7 +1011,7 @@ class MainActivity : Activity() {
             mixLog = "failed: " + e.javaClass.simpleName + " " + (e.message ?: "")
             js("window.hub&&hub.autoStatus&&hub.autoStatus(" + JSONObject.quote("Could not start the mix (" + e.javaClass.simpleName + ")") + ")")
         }
-        main.postDelayed({ try { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } catch (e: Exception) { } }, 3500)
+        main.postDelayed({ try { startActivity(MainActivity.open(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } catch (e: Exception) { } }, 3500)
     }
 
     /** Start the mix right now (long press). */
@@ -1588,7 +1595,7 @@ class MainActivity : Activity() {
                 val s = MixService.inst ?: run { finish(); return }
                 if (tries == 0) s.showCurtain()
                 if (s.assistantUp() && tries < 3) { s.goBack(); main.postDelayed({ close(tries + 1) }, 600); return }
-                try { startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } catch (e: Exception) { }
+                try { startActivity(MainActivity.open(this@MainActivity).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } catch (e: Exception) { }
                 main.postDelayed({ finish() }, 600)
                 main.postDelayed({ s.hideCurtain() }, 2600)
             }
@@ -1900,6 +1907,13 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        /** The hub's own screen, always the same copy: as home screen when it is the home app. */
+        fun open(c: Context): Intent {
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val mine = try { c.packageManager.resolveActivity(home, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == c.packageName } catch (e: Exception) { false }
+            return if (mine) home.setComponent(android.content.ComponentName(c, MainActivity::class.java)) else Intent(c, MainActivity::class.java)
+        }
+
         private const val REQ_FILE = 1001
         private const val REQ_BT = 1002
         private const val REQ_MIC = 1003

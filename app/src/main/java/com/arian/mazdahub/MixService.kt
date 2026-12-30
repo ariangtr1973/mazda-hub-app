@@ -84,7 +84,7 @@ class MixService : AccessibilityService() {
         ok
     } catch (e: Exception) { false }
 
-    fun showCover(pane: Rect) {
+    fun showCover(pane: Rect, untilSettled: Boolean = true) {
         if (cover != null) return
         if (snap == null) try {
             val q = Rect.unflattenFromString(Ops.prefs(this).getString("map_snap", "") ?: "")
@@ -110,7 +110,7 @@ class MixService : AccessibilityService() {
             if (settledAt > 0 && now - settledAt > 1900 || now - coverSince > 14_000) { hideCover(true); return }
             h.postDelayed({ watch() }, 350)
         }
-        h.postDelayed({ watch() }, 700)
+        if (untilSettled) h.postDelayed({ watch() }, 700)
     }
     fun hideCover(soft: Boolean = false) {
         val v = cover ?: return
@@ -160,7 +160,7 @@ class MixService : AccessibilityService() {
         phase = 0; status = msg
         MainActivity.live?.pushJs("hub.mixDone(" + ok + "," + org.json.JSONObject.quote(msg) + ")")
         h.postDelayed({
-            try { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } catch (e: Exception) { }
+            try { startActivity(MainActivity.open(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } catch (e: Exception) { }
         }, if (ok) 1300 else 400)
     }
 
@@ -387,7 +387,7 @@ class MixService : AccessibilityService() {
         Ops.log(this, "Shuffle Liked music: " + msg)
         MainActivity.live?.pushJs("hub.shuffleDone&&hub.shuffleDone(" + ok + "," + org.json.JSONObject.quote(msg) + ")")
         h.postDelayed({
-            try { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } catch (e: Exception) { }
+            try { startActivity(MainActivity.open(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)) } catch (e: Exception) { }
         }, if (ok) 1500 else 400)
     }
     private var shufPlayAt = 0L     // v0.86: when Play was tapped on Liked Music (0 = not yet)
