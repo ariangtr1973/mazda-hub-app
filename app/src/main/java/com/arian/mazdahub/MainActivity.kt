@@ -175,11 +175,15 @@ class MainActivity : Activity() {
 
     // ---- live spectrum for the visualizer (needs the microphone permission; nothing is recorded) ----
     private var viz: Visualizer? = null
+    private val waveNow = FloatArray(48)
+    private var waveTaken = true; private var waveFresh = false; private var waveWall = 0L
+    @Volatile private var waveShown = 0
+    @Volatile private var waveLag = ""
 
     /**
      * v1.26: in step with the song. The old way got a sample 20 times a second, each one stretched by Android to the same loudness
      * (so hits hardly stood out), and samples queued up when the tablet was busy. Now the hub asks for the sound itself about 45 times a second,
-     * keeps its real loudness, and only ever has one sample on its way to the page: a late one is dropped, never queued.
+     * keeps its real loudness, and the page takes the newest sample itself at the moment it draws: nothing is ever queued.
      */
     private fun startViz() {
         if (viz != null || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
@@ -197,10 +201,8 @@ class MainActivity : Activity() {
             val fft = ByteArray(v.captureSize); val half = fft.size / 2; val m = FloatArray(nb)
             val lo = IntArray(nb) { Math.max(1, (Math.pow(it / nb.toDouble(), 2.0) * (half * 0.55)).toInt()) }
             val hi = IntArray(nb) { Math.max(lo[it] + 1, (Math.pow((it + 1) / nb.toDouble(), 2.0) * (half * 0.55)).toInt()) }
-            var ref = 12f; var faint = 0; var last = SystemClock.uptimeMillis(); var quiet = false
-            val busy = java.util.concurrent.atomic.AtomicLong(0L)
-            var polls = 0; var sent = 0; var rawTop = 0f; var statAt = last; var stats = 0
-            val lags = java.util.concurrent.atomic.AtomicReference("")
+            var ref = 12f; var faint = 0; var last = SystemClock.uptimeMillis()
+            var polls = 0; var rawTop = 0f; var statAt = last; var stats = 0
             while (viz === v) {
                 try {
                     val t0 = SystemClock.uptimeMillis(); val wall = System.currentTimeMillis()
@@ -216,19 +218,16 @@ class MainActivity : Activity() {
                     ref = Math.max(Math.max(4f, top), ref * (1f - 0.06f * (t0 - last) / 1000f)); last = t0
                     // turned down so far that the real loudness has no detail left: let Android stretch it after all
                     if (top > 0f && ref < 7f) { if (++faint == 150) try { v.scalingMode = Visualizer.SCALING_MODE_NORMALIZED } catch (e: Exception) { } } else if (faint < 150) faint = 0
-                    val still = top == 0f
-                    if (!(still && quiet) && t0 - busy.get() > 400) {
-                        val sb = StringBuilder("hub.setSpectrum([")
-                        for (i in 0 until nb) { if (i > 0) sb.append(','); sb.append((Math.sqrt((m[i] / ref).toDouble()) * 100).toInt() / 100f) }
-                        sb.append("],").append(wall).append(")")
-                        busy.set(t0); sent++; quiet = still
-                        runOnUiThread { try { web.evaluateJavascript(sb.toString()) { r -> lags.set(r ?: ""); busy.set(0L) } } catch (e: Exception) { busy.set(0L) } }
+                    synchronized(waveNow) {      // hits between two pictures are kept, not lost
+                        if (waveTaken) { waveNow.fill(0f); waveTaken = false; waveWall = wall }
+                        for (i in 0 until nb) { val q = Math.sqrt((m[i] / ref).toDouble()).toFloat(); if (q > waveNow[i]) waveNow[i] = q }
+                        waveFresh = true
                     }
                     if (t0 - statAt > 8000) {
                         if (stats < 4 && rawTop > 0f) { stats++
                             val out = try { (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).getDevices(2).joinToString("/") { it.type.toString() } } catch (e: Exception) { "?" }
-                            Ops.log(this, "[wave] " + polls * 1000L / (t0 - statAt) + " samples/s, " + sent * 1000L / (t0 - statAt) + " shown/s, delay " + lags.get() + ", loudest " + rawTop.toInt() + ", out " + out + (if (faint >= 150) ", stretched" else "")) }
-                        polls = 0; sent = 0; rawTop = 0f; statAt = t0
+                            Ops.log(this, "[wave] " + polls * 1000L / (t0 - statAt) + " samples/s, " + waveShown * 1000L / (t0 - statAt) + " shown/s, delay " + waveLag + ", loudest " + rawTop.toInt() + ", out " + out + (if (faint >= 150) ", stretched" else "")) }
+                        polls = 0; waveShown = 0; rawTop = 0f; statAt = t0
                     }
                     Thread.sleep(Math.max(4L, 22L - (SystemClock.uptimeMillis() - t0)))
                 } catch (e: Exception) { if (viz === v) try { Thread.sleep(200) } catch (x: Exception) { } }
@@ -1511,6 +1510,17 @@ class MainActivity : Activity() {
 
         @JavascriptInterface fun getApps(all: Boolean): String = try { Ops.musicApps(this@MainActivity, all).toString() } catch (e: Exception) { "[]" }
 
+        /** The newest sound for the wave: "capture time|48 levels", empty when there is nothing new. */
+        @JavascriptInterface fun wave(lag: String): String {
+            waveLag = lag
+            synchronized(waveNow) {
+                if (!waveFresh || viz == null) return ""
+                waveFresh = false; waveTaken = true; waveShown++
+                val sb = StringBuilder().append(waveWall).append('|')
+                for (i in waveNow.indices) { if (i > 0) sb.append(','); sb.append((waveNow[i] * 100).toInt()) }
+                return sb.toString()
+            }
+        }
         @JavascriptInterface fun launchApp(pkg: String): Boolean { lastOutLaunch = SystemClock.elapsedRealtime(); return Ops.launchApp(this@MainActivity, pkg) }
         /** Opens an app asking Android to size its window to this box (screen pixels). Honoured only when freeform windows are enabled. */
         @JavascriptInterface fun launchAppIn(pkg: String, l: Int, t: Int, r: Int, b: Int): Boolean {

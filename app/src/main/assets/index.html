@@ -1383,6 +1383,12 @@ html body .favstrip .fav svg, html body .favstrip .fav img { width: 46px !import
       }
       ext = feedArr; extAt = t;
     }
+    else if (NATIVE && playing && window.HubNative.wave) {
+      try {
+        const s = window.HubNative.wave(Math.round(lagAvg) + '/' + Math.round(lagTop) + ' ms, ' + Math.round(drawn) + ' fps');
+        if (s) { const c = s.indexOf('|'); ext = s.slice(c + 1).split(',').map(x => x / 100); capAt = +s.slice(0, c); extAt = t; }
+      } catch (e) { }
+    }
     drawWave(t);
     if (capAt) { const l = Date.now() - capAt; lagAvg += (l - lagAvg) * 0.05; lagTop = Math.max(l, lagTop * 0.99); capAt = 0; }
     drawn += (1000 / Math.max(8, t - prevF) - drawn) * 0.05; prevF = t;
