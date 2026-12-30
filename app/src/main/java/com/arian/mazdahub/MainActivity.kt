@@ -591,7 +591,7 @@ class MainActivity : Activity() {
         if (asking) return false
         val r = paneRect ?: return false
         // v0.95: idle = Maps' driving view (map only, no cards or links). If Maps already has a navigation notification, just bring it back.
-        val guiding = try { NowPlayingService.inst?.activeNotifications?.any { it.packageName == "com.google.android.apps.maps" && it.isOngoing } == true } catch (e: Exception) { false }
+        val guiding = guiding()
         val idle = if (guiding) packageManager.getLaunchIntentForPackage("com.google.android.apps.maps")
             else Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:/?free=1&mode=d&entry=fnls")).setPackage("com.google.android.apps.maps")
         val i = intent ?: idle ?: return false
@@ -604,7 +604,7 @@ class MainActivity : Activity() {
         } catch (e: Exception) { ev("Maps window failed: " + e.javaClass.simpleName); false }
     }
     private val MAPS = "com.google.android.apps.maps"
-    private fun guiding(): Boolean = try { NowPlayingService.inst?.activeNotifications?.any { it.packageName == MAPS && it.isOngoing } == true } catch (e: Exception) { false }
+    private fun guiding(): Boolean = NowPlayingService.inst?.mapsGuiding() == true
     /** Maps off the screen (closed, or minimized while a route is running), then go on with what he asked for. */
     private fun mapsAway(then: () -> Unit = {}) {
         val helper = MixService.inst

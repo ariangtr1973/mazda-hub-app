@@ -370,13 +370,18 @@ class NowPlayingService : NotificationListenerService() {
 
     private var wasGuiding = false
     /** A Maps route is being guided (its plain driving view also posts a notification, which does not count). */
-    private fun mapsGuiding(): Boolean = try {
-        activeNotifications?.any { it.packageName == "com.google.android.apps.maps" && it.isOngoing && (it.notification.extras.getCharSequence("android.title") ?: "").toString() != "Driving with Google Maps" } == true
-    } catch (e: Exception) { false }
+    fun mapsGuiding(): Boolean = try { activeNotifications?.any { it.packageName == "com.google.android.apps.maps" && it.isOngoing && !plainDriving(it) } == true } catch (e: Exception) { false }
+    /** v1.15: without a route Maps' notification holds only its own sentence or the street he is on; a route also has a distance or an arrival time. */
+    private fun plainDriving(s: StatusBarNotification): Boolean {
+        if (s.packageName != "com.google.android.apps.maps") return false
+        val ex = s.notification.extras
+        fun t(k: String) = (ex.getCharSequence(k) ?: "").toString().trim()
+        return t("android.title") == "Driving with Google Maps" || (t("android.text").isEmpty() && t("android.subText").isEmpty() && t("android.bigText").isEmpty())
+    }
 
     private fun navFrom(found: StatusBarNotification?) {
         // v0.97: when a route ends or is cancelled, go back to the dark driving view
-        val sbn = found?.takeUnless { (it.notification.extras.getCharSequence("android.title") ?: "").toString() == "Driving with Google Maps" }
+        val sbn = found?.takeUnless { plainDriving(it) }
         val now = mapsGuiding()
         if (wasGuiding && !now) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ if (!mapsGuiding()) MainActivity.live?.backToDrive() }, 2500L)
         wasGuiding = now
