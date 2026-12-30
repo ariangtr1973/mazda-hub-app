@@ -26,7 +26,37 @@ class MixService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean { if (inst === this) inst = null; Ops.log(this, "[helper] disconnected by Android"); return super.onUnbind(intent) }
     override fun onDestroy() { if (inst === this) inst = null; Ops.log(this, "[helper] stopped"); super.onDestroy() }
     override fun onInterrupt() { }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) { }
+    // v1.13: another app came forward: the Maps window must never stay on top of it, whatever way he left the hub
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) MainActivity.live?.mapsStray()
+    }
+
+    private var putting = false
+    private fun tapAt(x: Int, y: Int) {
+        val p = android.graphics.Path(); p.moveTo(x.toFloat(), Math.max(2, y).toFloat())
+        dispatchGesture(android.accessibilityservice.GestureDescription.Builder().addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null)
+    }
+    /** The floating (not full-screen) window of this app, or null. */
+    fun floating(pkg: String): Rect? = floatBounds(pkg)?.takeIf { it.width() in 300 until (resources.displayMetrics.widthPixels - 20) && it.height() > 120 }
+
+    /**
+     * v1.13: takes the Maps window off the screen with Samsung's own buttons: the handle on its top edge opens a row of five
+     * (split, see-through, minimize, full screen, close). close = false (a route is running) minimizes instead, so the route goes on.
+     * Pressing Home or opening Maps full screen does not move it: Samsung keeps it on top of everything.
+     */
+    fun putAway(pkg: String, close: Boolean, round: Int = 0, done: () -> Unit) {
+        val b = floating(pkg)
+        if (b == null) { putting = false; done(); return }
+        if (round == 0) { if (putting) { h.postDelayed({ done() }, 900); return }; putting = true; hideFrame() }
+        if (round >= 3) { putting = false; floatLog = "could not put $pkg away"; Ops.log(this, "[helper] $floatLog"); done(); return }
+        val y = b.top - 3
+        val step = Math.round(40f * resources.displayMetrics.density)      // the buttons are 40 dp apart, minimize sits right under the handle
+        tapAt(b.centerX(), y)
+        h.postDelayed({
+            tapAt(b.centerX() + (if (close) 2 * step else 0), y)
+            h.postDelayed({ putAway(pkg, close, round + 1, done) }, 420)
+        }, 380L + round * 200)
+    }
 
     fun begin(targetPkg: String) {
         pkg = targetPkg; phase = 1; menuTry = 0

@@ -603,6 +603,26 @@ class MainActivity : Activity() {
             val at = android.graphics.Rect(r); main.postDelayed({ if (hubStarted && !sheetOpen && freeShown) MixService.inst?.showFrame(at, ringHue) }, 900L); true
         } catch (e: Exception) { ev("Maps window failed: " + e.javaClass.simpleName); false }
     }
+    private val MAPS = "com.google.android.apps.maps"
+    private fun guiding(): Boolean = try { NowPlayingService.inst?.activeNotifications?.any { it.packageName == MAPS && it.isOngoing } == true } catch (e: Exception) { false }
+    /** Maps off the screen (closed, or minimized while a route is running), then go on with what he asked for. */
+    private fun mapsAway(then: () -> Unit = {}) {
+        val helper = MixService.inst
+        freeShown = false; helper?.hideFrame()
+        if (helper == null || helper.floating(MAPS) == null) { then(); return }
+        val route = guiding()
+        lastFree = 0L
+        helper.putAway(MAPS, !route) { ev("Maps put away" + (if (route) " (route goes on)" else "")); then() }
+    }
+    private var strayAt = 0L
+    /** Called for every window that comes forward: when the hub is not on screen, the Maps window may not be either. */
+    fun mapsStray() {
+        if (hubStarted || asking || !freeOk() || SystemClock.elapsedRealtime() - strayAt < 1500) return
+        if (MixService.inst?.floating(MAPS) == null) return
+        strayAt = SystemClock.elapsedRealtime()
+        main.postDelayed({ if (!hubStarted && !asking && (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive) mapsAway() }, 250)
+    }
+    private var offPane = 0
     fun backToDrive() { runOnUiThread { if (freeOk() && hubStarted && !sheetOpen) showFreeMaps() } }
     private fun askPageForMaps(delay: Long) { main.postDelayed({ try { if (hubStarted && !sheetOpen) pushJs("window.hubShowMaps && window.hubShowMaps()") } catch (e: Exception) { } }, delay) }
     private var restoreWaits = 0
@@ -612,7 +632,7 @@ class MainActivity : Activity() {
     @Volatile private var ignoreHomeUntil = 0L
     private fun handingOver(): Boolean = folding || SystemClock.elapsedRealtime() - lastOutLaunch < 12000
     private fun ev(msg: String) { Ops.log(this, "[hub] " + msg); MixService.events = (listOf(java.text.SimpleDateFormat("h:mm:ss", java.util.Locale.US).format(java.util.Date()) + " " + msg) + MixService.events).take(6) }
-    override fun onStop() { super.onStop(); MixService.inst?.hideFrame(); hubStarted = false; paneRect = null; lockHandler.removeCallbacks(lockTick); updateRing(null); val np = if (asking) "" else floatingNavPkg().ifEmpty { floatPkg }; ev("hub left view" + (if (np.isNotEmpty()) ", tucking Maps" else "")); if (np.isNotEmpty()) { floatPkg = np; tuckedPkg = np; MixService.inst?.minimizeFloating(np) } }
+    override fun onStop() { super.onStop(); MixService.inst?.hideFrame(); hubStarted = false; paneRect = null; lockHandler.removeCallbacks(lockTick); updateRing(null); val np = if (asking) "" else floatingNavPkg().ifEmpty { floatPkg }; ev("hub left view" + (if (np.isNotEmpty()) ", tucking Maps" else "")); for (d in longArrayOf(300L, 1800L, 3500L)) main.postDelayed({ mapsStray() }, d); if (np.isNotEmpty()) { floatPkg = np; tuckedPkg = np; MixService.inst?.minimizeFloating(np) } }
     private fun saveFloat() { try { val r = floatRect ?: return; Ops.prefs(this).edit().putString("float_pkg", floatPkg).putString("float_rect", r.left.toString() + "," + r.top + "," + r.right + "," + r.bottom).apply() } catch (e: Exception) { } }
     private fun saveMin() { try { Ops.prefs(this).edit().putString("maps_min", minW.toString() + "," + minH).apply() } catch (e: Exception) { } }
     private fun loadMin() { try { val q = (Ops.prefs(this).getString("maps_min", "") ?: "").split(","); if (q.size == 2) { minW = 0; minH = 0 } } catch (e: Exception) { } }
@@ -633,12 +653,10 @@ class MainActivity : Activity() {
     override fun startActivity(intent: Intent?, options: Bundle?) {
         val i = intent
         val target = i?.component?.packageName ?: i?.`package`
-        // v0.98: the Maps window always sits on top, so shrink it away before any other app opens (not for the assistant pop-up)
-        if (i != null && freeShown && freeOk() && target != "com.google.android.apps.maps" && target != packageName && i.action != Intent.ACTION_ASSIST) {
-            freeShown = false; MixService.inst?.hideFrame()
-            ignoreHomeUntil = SystemClock.elapsedRealtime() + 3000; lastOutLaunch = SystemClock.elapsedRealtime()
-            MixService.inst?.goHome()
-            main.postDelayed({ try { super@MainActivity.startActivity(i, options) } catch (e: Exception) { } }, 700L)
+        // v0.98: the Maps window always sits on top, so put it away before any other app opens (not for the assistant pop-up)
+        if (i != null && freeOk() && target != MAPS && target != packageName && i.action != Intent.ACTION_ASSIST && (freeShown || MixService.inst?.floating(MAPS) != null)) {
+            lastOutLaunch = SystemClock.elapsedRealtime()
+            mapsAway { lastOutLaunch = SystemClock.elapsedRealtime(); try { super@MainActivity.startActivity(i, options) } catch (e: Exception) { } }
             return
         }
         val np = if (!folding) floatingNavPkg() else ""
@@ -1503,8 +1521,7 @@ class MainActivity : Activity() {
                 sheetOpen = true
                 if (freeShown && freeOk()) {
                     // Home is this hub: going Home shrinks the Maps window to its bubble so it cannot cover the menu
-                    MixService.inst?.hideFrame(); freeShown = false; ignoreHomeUntil = SystemClock.elapsedRealtime() + 3000
-                    MixService.inst?.goHome() ?: try { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+                    mapsAway()
                     return@runOnUiThread
                 }
                 val np = floatingNavPkg()
@@ -1611,7 +1628,14 @@ class MainActivity : Activity() {
                 val helper = MixService.inst ?: return@runOnUiThread
                 if (asking || !freeOk() || !hubStarted || sheetOpen || Ops.sleeping() || SystemClock.elapsedRealtime() - lastFree < 8000) return@runOnUiThread
                 val b = helper.floatBounds("com.google.android.apps.maps")
-                if (b == null || b.width() < 300) { helper.hideFrame(); showFreeMaps() } else paneRect?.let { freeShown = true; helper.showFrame(it, ringHue) }
+                val pane = paneRect
+                if (b == null || b.width() < 300) { offPane = 0; helper.hideFrame(); showFreeMaps() }
+                else if (pane != null && (Math.abs(b.left - pane.left) > 40 || Math.abs(b.top - pane.top) > 40 || Math.abs(b.right - pane.right) > 40 || Math.abs(b.bottom - pane.bottom) > 60)) {
+                    // v1.13: dragged or pushed off its place (it stayed there, half over the buttons): put it back, once seen twice in a row
+                    helper.hideFrame()
+                    if (++offPane >= 2) { offPane = 0; ev("Maps off its pane at [" + b.left + "," + b.top + "," + b.right + "," + b.bottom + "], putting it back"); if (guiding()) showFreeMaps() else mapsAway { if (hubStarted && !sheetOpen) showFreeMaps() } }
+                }
+                else pane?.let { offPane = 0; freeShown = true; helper.showFrame(it, ringHue) }
             }
         }
 
