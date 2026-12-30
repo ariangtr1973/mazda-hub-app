@@ -31,6 +31,13 @@ class MixService : AccessibilityService() {
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) MainActivity.live?.mapsStray()
     }
 
+    /** The app that fills the screen right now (floating windows, bars and keyboards do not count), or null when it cannot be read. */
+    fun frontApp(): String? = try {
+        val full = resources.displayMetrics.widthPixels - 20
+        windows?.filter { w -> val q = Rect(); w.getBoundsInScreen(q); w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && q.width() >= full && q.height() > 500 }
+            ?.maxByOrNull { it.layer }?.root?.packageName?.toString()
+    } catch (e: Exception) { null }
+
     private var putting = false
     private fun tapAt(x: Int, y: Int) {
         val p = android.graphics.Path(); p.moveTo(x.toFloat(), Math.max(2, y).toFloat())

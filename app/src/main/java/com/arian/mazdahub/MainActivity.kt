@@ -401,7 +401,7 @@ class MainActivity : Activity() {
     }
 
     private var visible = false
-    override fun onResume() { super.onResume(); visible = true; Ops.fixStuckTimeout(this); startViz(); startLoc(); NowPlayingService.inst?.let { pushJs("hub.setNow(" + NowPlayingService.lastNow + ")") } }
+    override fun onResume() { super.onResume(); visible = true; leavingAt = 0L; Ops.fixStuckTimeout(this); startViz(); startLoc(); NowPlayingService.inst?.let { pushJs("hub.setNow(" + NowPlayingService.lastNow + ")") } }
     @Volatile var floatPkg = ""
     private var floatRect: android.graphics.Rect? = null
     private val adj = android.graphics.Rect(0, 0, 0, 0)
@@ -588,7 +588,7 @@ class MainActivity : Activity() {
     private fun freeOk(): Boolean = try { android.provider.Settings.Global.getInt(contentResolver, "enable_freeform_support", 0) == 1 } catch (e: Exception) { false }
     @Volatile private var asking = false   // the assistant is up: nothing may be launched over it
     private fun showFreeMaps(intent: Intent? = null): Boolean {
-        if (asking) return false
+        if (asking || away()) return false
         val r = paneRect ?: return false
         // v0.95: idle = Maps' driving view (map only, no cards or links). If Maps already has a navigation notification, just bring it back.
         val guiding = guiding()
@@ -600,7 +600,7 @@ class MainActivity : Activity() {
             val o = android.app.ActivityOptions.makeBasic(); o.setLaunchBounds(r)
             try { android.app.ActivityOptions::class.java.getMethod("setLaunchWindowingMode", Int::class.javaPrimitiveType).invoke(o, 5) } catch (e: Exception) { }
             startActivity(i, o.toBundle()); freeShown = true; lastFree = SystemClock.elapsedRealtime(); ev("Maps window on the pane")
-            val at = android.graphics.Rect(r); main.postDelayed({ if (hubStarted && !sheetOpen && freeShown) MixService.inst?.showFrame(at, ringHue) }, 900L); true
+            val at = android.graphics.Rect(r); main.postDelayed({ if (!away() && !sheetOpen && freeShown) MixService.inst?.showFrame(at, ringHue) }, 900L); true
         } catch (e: Exception) { ev("Maps window failed: " + e.javaClass.simpleName); false }
     }
     private val MAPS = "com.google.android.apps.maps"
@@ -614,13 +614,22 @@ class MainActivity : Activity() {
         lastFree = 0L
         helper.putAway(MAPS, !route) { ev("Maps put away" + (if (route) " (route goes on)" else "")); then() }
     }
+    @Volatile private var leavingAt = 0L      // he just asked for another app: nothing of the map may come up now
+    private val notApps = setOf("com.android.systemui", "android", "com.google.android.googlequicksearchbox", "com.google.android.apps.bard")
+    /** v1.16: another app fills the screen. Android reports the hub's own stop seconds late on this tablet, so the hub looks for itself. */
+    private fun otherInFront(): Boolean {
+        val f = MixService.inst?.frontApp() ?: return false
+        return f != packageName && f != MAPS && f !in notApps
+    }
+    private fun away(): Boolean = !hubStarted || SystemClock.elapsedRealtime() - leavingAt < 5000 || otherInFront()
     private var strayAt = 0L
     /** Called for every window that comes forward: when the hub is not on screen, the Maps window may not be either. */
     fun mapsStray() {
-        if (hubStarted || asking || !freeOk() || SystemClock.elapsedRealtime() - strayAt < 1500) return
+        if (asking || !freeOk() || SystemClock.elapsedRealtime() - strayAt < 1500 || !(otherInFront() || !hubStarted)) return
+        MixService.inst?.hideFrame()
         if (MixService.inst?.floating(MAPS) == null) return
         strayAt = SystemClock.elapsedRealtime()
-        main.postDelayed({ if (!hubStarted && !asking && (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive) mapsAway() }, 250)
+        main.postDelayed({ if ((otherInFront() || !hubStarted) && !asking && (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive) mapsAway() }, 250)
     }
     private var offPane = 0
     fun backToDrive() { runOnUiThread { if (freeOk() && hubStarted && !sheetOpen) showFreeMaps() } }
@@ -655,8 +664,9 @@ class MainActivity : Activity() {
         val target = i?.component?.packageName ?: i?.`package`
         // v0.98: the Maps window always sits on top, so put it away before any other app opens (not for the assistant pop-up)
         if (i != null && freeOk() && target != MAPS && target != packageName && i.action != Intent.ACTION_ASSIST && (freeShown || MixService.inst?.floating(MAPS) != null)) {
-            lastOutLaunch = SystemClock.elapsedRealtime()
-            mapsAway { lastOutLaunch = SystemClock.elapsedRealtime(); try { super@MainActivity.startActivity(i, options) } catch (e: Exception) { } }
+            lastOutLaunch = SystemClock.elapsedRealtime(); leavingAt = SystemClock.elapsedRealtime()
+            mapsAway { lastOutLaunch = SystemClock.elapsedRealtime(); leavingAt = SystemClock.elapsedRealtime(); try { super@MainActivity.startActivity(i, options) } catch (e: Exception) { } }
+            for (d in longArrayOf(1800L, 3200L, 5000L, 8000L)) main.postDelayed({ mapsStray() }, d)
             return
         }
         val np = if (!folding) floatingNavPkg() else ""
@@ -1626,7 +1636,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun keepMaps() {
             runOnUiThread {
                 val helper = MixService.inst ?: return@runOnUiThread
-                if (asking || !freeOk() || !hubStarted || sheetOpen || Ops.sleeping() || SystemClock.elapsedRealtime() - lastFree < 8000) return@runOnUiThread
+                if (asking || !freeOk() || sheetOpen || Ops.sleeping() || SystemClock.elapsedRealtime() - lastFree < 8000) return@runOnUiThread
+                if (away()) { mapsStray(); return@runOnUiThread }
                 val b = helper.floatBounds("com.google.android.apps.maps")
                 val pane = paneRect
                 if (b == null || b.width() < 300) { offPane = 0; helper.hideFrame(); showFreeMaps() }
