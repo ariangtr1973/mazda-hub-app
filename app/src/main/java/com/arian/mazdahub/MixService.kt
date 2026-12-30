@@ -38,6 +38,88 @@ class MixService : AccessibilityService() {
             ?.maxByOrNull { it.layer }?.root?.packageName?.toString()
     } catch (e: Exception) { null }
 
+    // v1.18: a picture of the settled map, shown on the pane the moment the hub is back, while Google Maps starts up behind it (5 s of logo, white and light map)
+    private var snap: android.graphics.Bitmap? = null
+    private var snapRect: Rect? = null
+    private var snapAt = 0L
+    private var cover: android.view.View? = null
+    private var coverSince = 0L
+    private var settledAt = 0L
+    private fun outer(p: Rect) = Rect(p.left - 4, p.top - 9, p.right + 4, p.bottom + 4)
+    private fun snapFile() = java.io.File(filesDir, "map.jpg")
+    fun coverUp() = cover != null
+
+    /** Taken now and then while the map stands still on its pane. */
+    fun takeSnap(pane: Rect) {
+        val now = SystemClock.elapsedRealtime()
+        if (android.os.Build.VERSION.SDK_INT < 30 || cover != null || now - snapAt < 40_000 || !settled(pane)) return
+        snapAt = now
+        val at = outer(pane)
+        try {
+            takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(s: ScreenshotResult) {
+                    try {
+                        val full = android.graphics.Bitmap.wrapHardwareBuffer(s.hardwareBuffer, s.colorSpace)?.copy(android.graphics.Bitmap.Config.RGB_565, false)
+                        s.hardwareBuffer.close()
+                        if (full == null || cover != null || !settled(pane) || frontApp()?.let { it != packageName } == true) return
+                        val c = Rect(at); if (!c.intersect(0, 0, full.width, full.height)) return
+                        val b = android.graphics.Bitmap.createBitmap(full, c.left, c.top, c.width(), c.height())
+                        snap = b; snapRect = Rect(c)
+                        Thread { try { snapFile().outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+                            Ops.prefs(this@MixService).edit().putString("map_snap", c.flattenToString()).apply() } catch (e: Exception) { } }.start()
+                        Ops.log(this@MixService, "[helper] map picture kept")
+                    } catch (e: Exception) { Ops.log(this@MixService, "[helper] map picture: " + e.javaClass.simpleName) }
+                }
+                override fun onFailure(code: Int) { Ops.log(this@MixService, "[helper] map picture failed $code") }
+            })
+        } catch (e: Exception) { Ops.log(this, "[helper] map picture: " + e.javaClass.simpleName) }
+    }
+
+    /** Google Maps is on its pane and shows its driving view or a route, not its logo, search page or an empty screen. */
+    private fun settled(pane: Rect?): Boolean = try {
+        val b = floating(MAPS)
+        var ok = false
+        if (b != null && (pane == null || Math.abs(b.left - pane.left) < 15 && Math.abs(b.top - pane.top) < 15))
+            for (w in windows ?: emptyList()) { val n = w.root ?: continue; if (n.packageName?.toString() == MAPS) walk(n) { k -> if (!ok && Regex("(?i)set destination|audio level|re-?center|close navigation|exit navigation").containsMatchIn(label(k))) ok = true } }
+        ok
+    } catch (e: Exception) { false }
+
+    fun showCover(pane: Rect) {
+        if (cover != null) return
+        if (snap == null) try {
+            val q = Rect.unflattenFromString(Ops.prefs(this).getString("map_snap", "") ?: "")
+            if (q != null && snapFile().exists()) { snap = android.graphics.BitmapFactory.decodeFile(snapFile().path); snapRect = q }
+        } catch (e: Exception) { }
+        val b = snap ?: return; val at = snapRect ?: return
+        val o = outer(pane)
+        if (Math.abs(at.left - Math.max(0, o.left)) > 6 || Math.abs(at.top - o.top) > 6 || Math.abs(at.width() - o.width()) > 14) return      // the pane has moved since: no picture is better than a wrong one
+        val v = android.widget.ImageView(this).apply { setImageBitmap(b); scaleType = android.widget.ImageView.ScaleType.FIT_XY }
+        val lp = android.view.WindowManager.LayoutParams(at.width(), at.height(), android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            android.graphics.PixelFormat.TRANSLUCENT)
+        lp.gravity = android.view.Gravity.TOP or android.view.Gravity.LEFT; lp.x = at.left; lp.y = at.top; lp.windowAnimations = 0
+        if (android.os.Build.VERSION.SDK_INT >= 30) lp.fitInsetsTypes = 0
+        try { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).addView(v, lp); cover = v } catch (e: Exception) { return }
+        coverSince = SystemClock.elapsedRealtime(); settledAt = 0L
+        val mine = v
+        fun watch() {
+            if (cover !== mine) return
+            val now = SystemClock.elapsedRealtime()
+            if (settledAt == 0L && settled(pane)) settledAt = now
+            if (settledAt > 0 && now - settledAt > 1900 || now - coverSince > 14_000) { hideCover(true); return }
+            h.postDelayed({ watch() }, 350)
+        }
+        h.postDelayed({ watch() }, 700)
+    }
+    fun hideCover(soft: Boolean = false) {
+        val v = cover ?: return
+        cover = null
+        fun off() { try { (getSystemService(WINDOW_SERVICE) as android.view.WindowManager).removeView(v) } catch (e: Exception) { } }
+        if (soft) v.animate().alpha(0f).setDuration(260).withEndAction { off() }.start() else off()
+    }
+
+    private val MAPS = "com.google.android.apps.maps"
     private var putting = false
     private fun tapAt(x: Int, y: Int) {
         val p = android.graphics.Path(); p.moveTo(x.toFloat(), Math.max(2, y).toFloat())
@@ -61,8 +143,8 @@ class MixService : AccessibilityService() {
         tapAt(b.centerX(), y)
         h.postDelayed({
             tapAt(b.centerX() + (if (close) 2 * step else 0), y)
-            h.postDelayed({ putAway(pkg, close, round + 1, done) }, 420)
-        }, 380L + round * 200)
+            h.postDelayed({ putAway(pkg, close, round + 1, done) }, 380)
+        }, 260L + round * 200)
     }
 
     fun begin(targetPkg: String) {

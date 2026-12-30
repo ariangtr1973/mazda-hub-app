@@ -72,6 +72,7 @@ object Ops {
 
     /** Short running log of what the car auto-start did, shown in Settings > Advanced. */
     @Synchronized fun log(c: Context, msg: String) {
+        android.util.Log.i("MazdaHub", msg)
         try {
             val t = java.text.SimpleDateFormat("h:mm:ss", java.util.Locale.US).format(java.util.Date())
             val old = (prefs(c).getString("autolog", "") ?: "").split("\n").filter { it.isNotBlank() }
