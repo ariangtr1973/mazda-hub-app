@@ -142,16 +142,33 @@ class MixService : AccessibilityService() {
         val y = b.top - 3
         val step = Math.round(40f * resources.displayMetrics.density)      // the buttons are 40 dp apart, minimize sits right under the handle
         val x = b.centerX() + (if (close) 2 * step else 0)
-        tapAt(b.centerX(), y)
-        // v1.23: press, look, press again: on a busy tablet the row opens late. The handle is never pressed while the row may still be open: minimize sits exactly there.
-        fun press(n: Int) {
+        val t0 = SystemClock.elapsedRealtime()
+        if (!rowOpen(b)) tapAt(b.centerX(), y)      // still open from the last try: minimize sits right under the handle
+        // v1.24: a press that comes before the row takes touches closes the row again, so wait until the row is really there.
+        fun check(n: Int) {
             if (floating(pkg) == null) { putting = false; done(); return }
-            if (n >= 4) { h.postDelayed({ putAway(pkg, close, round + 1, done) }, 1300); return }
-            tapAt(x, y)
-            h.postDelayed({ press(n + 1) }, if (n == 0) 260L else 300L)
+            if (n == 3) tapAt(x, y)
+            if (n < 8) { h.postDelayed({ check(n + 1) }, 120); return }
+            if (round == 0) Ops.log(this, "[helper] close press missed; windows " + rowWindows(b))
+            h.postDelayed({ putAway(pkg, close, round + 1, done) }, 500)
         }
-        h.postDelayed({ press(0) }, if (round == 0) 330L else 480L)
+        fun look() {
+            if (floating(pkg) == null) { putting = false; done(); return }
+            val age = SystemClock.elapsedRealtime() - t0
+            val seen = rowOpen(b)
+            if ((seen && age >= 260) || age >= 520 + 200 * round) { floatLog = (if (seen) "row seen" else "row not seen") + " at $age ms, round $round"; Ops.log(this, "[helper] $floatLog"); h.postDelayed({ tapAt(x, y); check(0) }, if (seen) 90L else 0L); return }
+            h.postDelayed({ look() }, 60)
+        }
+        h.postDelayed({ look() }, 200)
     }
+    /** The handle's row of buttons: a small window of its own right around the top edge of the floating window. */
+    private fun rowOpen(b: Rect): Boolean = try {
+        val d = resources.displayMetrics.density
+        windows?.any { val r = Rect(); it.getBoundsInScreen(r); r.width() in (120 * d).toInt()..(300 * d).toInt() && r.height() < 90 * d && Math.abs(r.centerX() - b.centerX()) < 20 && r.top < b.top + 20 && r.bottom > b.top - 60 } == true
+    } catch (e: Exception) { false }
+    private fun rowWindows(b: Rect): String = try {
+        windows?.joinToString(" ") { val r = Rect(); it.getBoundsInScreen(r); it.type.toString() + ":" + r.toShortString() } ?: "none"
+    } catch (e: Exception) { "?" }
 
     fun begin(targetPkg: String) {
         pkg = targetPkg; phase = 1; menuTry = 0

@@ -615,7 +615,7 @@ class MainActivity : Activity() {
         val helper = MixService.inst
         freeShown = false
         // behind: the picture of the map stays up while the window is being closed, so nothing is seen of it
-        if (behind) { helper?.hideCover(); (paneRect ?: lastPane)?.let { helper?.showCover(it, false) }; main.postDelayed({ helper?.hideCover() }, 2600L) } else helper?.hideCover()
+        if (behind) { helper?.hideCover(); (paneRect ?: lastPane)?.let { helper?.showCover(it, false) }; main.postDelayed({ helper?.hideCover() }, 5400L) } else helper?.hideCover()
         if (behind) main.postDelayed({ helper?.hideFrame() }, 260L) else helper?.hideFrame()
         if (helper == null || helper.floating(MAPS) == null) { then(); return }
         val route = guiding()
@@ -688,7 +688,7 @@ class MainActivity : Activity() {
             var gone = false
             fun go() { if (gone) return; gone = true; leavingAt = SystemClock.elapsedRealtime(); lastOutLaunch = leavingAt; try { super@MainActivity.startActivity(i, options) } catch (e: Exception) { } }
             mapsAway(true) { MixService.inst?.hideCover(); go() }
-            main.postDelayed({ go() }, 2200L)
+            main.postDelayed({ go() }, 5000L)
             for (d in longArrayOf(1800L, 3200L, 5000L, 8000L)) main.postDelayed({ mapsStray() }, d)
             return
         }
