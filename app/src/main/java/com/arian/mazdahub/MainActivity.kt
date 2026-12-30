@@ -1630,7 +1630,7 @@ class MainActivity : Activity() {
                 val b = helper.floatBounds("com.google.android.apps.maps")
                 val pane = paneRect
                 if (b == null || b.width() < 300) { offPane = 0; helper.hideFrame(); showFreeMaps() }
-                else if (pane != null && (Math.abs(b.left - pane.left) > 40 || Math.abs(b.top - pane.top) > 40 || Math.abs(b.right - pane.right) > 40 || Math.abs(b.bottom - pane.bottom) > 60)) {
+                else if (pane != null && (Math.abs(b.left - pane.left) > 14 || Math.abs(b.top - pane.top) > 14 || Math.abs(b.right - pane.right) > 14 || Math.abs(b.bottom - pane.bottom) > 24)) {
                     // v1.13: dragged or pushed off its place (it stayed there, half over the buttons): put it back, once seen twice in a row
                     helper.hideFrame()
                     if (++offPane >= 2) { offPane = 0; ev("Maps off its pane at [" + b.left + "," + b.top + "," + b.right + "," + b.bottom + "], putting it back"); if (guiding()) showFreeMaps() else mapsAway { if (hubStarted && !sheetOpen) showFreeMaps() } }
